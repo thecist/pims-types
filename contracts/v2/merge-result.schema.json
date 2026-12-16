@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "PIMS 2.0.0-draft.1 merge result",
+  "$defs": {
+    "text": { "type": "string", "pattern": "\\S" },
+    "edits": { "type": "array", "items": {} },
+    "choice": {
+      "type": "object",
+      "required": ["id", "label", "effectiveEdits"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/text" },
+        "label": { "$ref": "#/$defs/text" },
+        "effectiveEdits": { "$ref": "#/$defs/edits" }
+      }
+    }
+  },
+  "oneOf": [
+    {
+      "type": "object",
+      "required": ["kind", "effectiveEdits"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": { "const": "Apply" },
+        "effectiveEdits": { "$ref": "#/$defs/edits" }
+      }
+    },
+    {
+      "type": "object",
+      "required": ["kind", "effectiveEdits", "unresolvedIndices", "reason"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": { "const": "Partial" },
+        "effectiveEdits": { "type": "array", "items": {}, "minItems": 1 },
+        "unresolvedIndices": {
+          "type": "array",
+          "items": { "type": "integer", "minimum": 0 },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "reason": { "$ref": "#/$defs/text" }
+      }
+    },
+    {
+      "type": "object",
+      "required": ["kind", "reason"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": { "const": "NeedsReview" },
+        "reason": { "$ref": "#/$defs/text" },
+        "choices": { "type": "array", "items": { "$ref": "#/$defs/choice" }, "minItems": 1 }
+      }
+    }
+  ]
+}

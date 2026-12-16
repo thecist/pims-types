@@ -1,0 +1,14 @@
+{
+  "names": [
+    "duration",
+    "tag-set"
+  ],
+  "scope": "thecist",
+  "registry": {
+    "profile": "pims",
+    "region": "us-west-2",
+    "domain": "pims",
+    "repository": "types",
+    "namespace": "thecist"
+  }
+}
