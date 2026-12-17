@@ -13,5 +13,5 @@
     "declaration": true,
     "newLine": "lf"
   },
-  "include": ["types", "contracts", "test"]
+  "include": ["types", "contracts", "experiments", "test"]
 }

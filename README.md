@@ -28,7 +28,9 @@ See the [CLI guide](https://github.com/thecist/pims-cli#release-workflow) for fe
 
 The [API 2.0.0-draft.1 specification](contracts/v2/README.md) proposes a configured value schema, ordered histories and partial reconciliation. It includes [JSON examples](contracts/v2/examples.json), two merge schemas and optional TypeScript declarations. Run `npm run test:contract` after installing the development dependencies to check the draft. The regular `npm test` command includes these checks.
 
-The release builder and verifier continue to use the signed 1.0.0 interface. The draft adds no runtime dependency to either package.
+Run `npm test` for the complete suite, including the experimental [Duration](experiments/v2/duration.ts) and [TagSet](experiments/v2/tag-set.ts) implementations. Both use the original value operations and implement `describe(settings)` and ordered reconciliation. The experiments are unsigned and live outside the release builder's `dist/types` input. The release builder and verifier continue to use the signed 1.0.0 interface.
+
+The offline collaboration simulator can consume the compiled development files under `dist/experiments/v2` and `dist/contracts/v2`. It embeds them separately from its verified release catalog. No field binding, migration or publication is part of this experiment.
 
 ## Type API 1.0.0
 

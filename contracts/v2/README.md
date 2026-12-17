@@ -148,6 +148,12 @@ npm run test:contract
 
 [Examples](examples.json) are JSON so any implementation can consume them. For each description, `valid` passes both checks, `schemaOnly` passes the description alone and `invalid` fails both. For each merge, only `request` enters the operation. Compare the reconstructed `head` and `proposed` values, the result kind, effective sequence and unresolved positions. A review contains optional choice previews and no candidate. Reasons and labels can vary in wording.
 
-The [development checker](check.ts) checks structure, cross-field constraints and replay. A small counter implements all six methods in the test suite. Duration and TagSet use their existing value operations with draft examples. The diagram uses a limited replay fixture. The example results are expectations for future implementations. Author tests must still establish semantic compatibility and safe grouping.
+The [development checker](check.ts) checks structure, cross-field constraints and replay. A small counter implements all six methods in the test suite. The diagram uses a limited replay fixture here and a working prototype in the offline playground.
+
+### December 17 implementation trial
+
+Run `npm test` to exercise the [experimental implementations](../../experiments/v2) alongside the signed API and the checker. [These tests](../../test/experiments.test.ts) call the actual descriptions, validation and merges for all six configured schemas and the nine Duration and TagSet histories. They check replay, decision kinds, return positions, choice values and exact outcomes. The shared examples remain independent expectations.
+
+Duration preserves additive operations, holds mixed instructions for review, and can offer a choice to apply an adjustment after a committed multiplication. TagSet accepts `allowedTags` as a list or `null`, checks canonical storage order and keeps changes that share a tag together. With `atomic: true`, a conflict holds the whole proposal. These settings and choices are experimental type behavior. The field still controls approval.
 
 **For review** are the draft version, schema dialect, legacy fallback, index representation, no-op behavior and choice format. The signed 1.0.0 interface and active installations are unchanged.
