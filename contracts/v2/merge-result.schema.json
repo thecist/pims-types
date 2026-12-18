@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "PIMS 2.0.0-draft.1 merge result",
+  "title": "PIMS 2.0.0 merge result",
   "$defs": {
     "text": { "type": "string", "pattern": "\\S" },
     "edits": { "type": "array", "items": {} },

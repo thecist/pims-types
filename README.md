@@ -26,9 +26,9 @@ See the [CLI guide](https://github.com/thecist/pims-cli#release-workflow) for fe
 
 ## Next type contract
 
-The [API 2.0.0-draft.1 specification](contracts/v2/README.md) proposes a configured value schema, ordered histories and partial reconciliation. It includes [JSON examples](contracts/v2/examples.json), two merge schemas and optional TypeScript declarations. Run `npm run test:contract` after installing the development dependencies to check the draft. The regular `npm test` command includes these checks.
+The [API 2.0.0 integration draft](contracts/v2/README.md) proposes a configured value schema, ordered histories and partial reconciliation. It includes [JSON examples](contracts/v2/examples.json), two merge schemas and optional TypeScript declarations. Run `npm run test:contract` after installing the development dependencies to check the draft. The regular `npm test` command includes these checks.
 
-Run `npm test` for the complete suite, including the experimental [Duration](experiments/v2/duration.ts) and [TagSet](experiments/v2/tag-set.ts) implementations. Both use the original value operations and implement `describe(settings)` and ordered reconciliation. The experiments are unsigned and live outside the release builder's `dist/types` input. The release builder and verifier continue to use the signed 1.0.0 interface.
+Run `npm test` for the complete suite, including the experimental [Duration](experiments/v2/duration.ts) and [TagSet](experiments/v2/tag-set.ts) implementations. Both use the original value operations and implement `describe(settings)` and ordered reconciliation. The build stages self-contained files in `dist/api2/<name>` for the CLI's explicit `--api 2.0.0` option and compiles [the matching exercise](test/checks-v2.ts). The target package version is independently 2.0.0. Building never signs or publishes an artifact. Preserve the API 1 entries, identity records, pins and downloads.
 
 The offline collaboration simulator can consume the compiled development files under `dist/experiments/v2` and `dist/contracts/v2`. It embeds them separately from its verified release catalog. No field binding, migration or publication is part of this experiment.
 

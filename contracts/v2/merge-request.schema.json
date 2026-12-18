@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "PIMS 2.0.0-draft.1 merge arguments",
+  "title": "PIMS 2.0.0 merge arguments",
   "type": "object",
   "required": ["base", "committedEdits", "proposedEdits", "settings"],
   "additionalProperties": false,

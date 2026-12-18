@@ -1,5 +1,5 @@
 // Authoring aid for the draft JSON contract. No renderer or runtime dependencies.
-export const apiVersion = '2.0.0-draft.1';
+export const apiVersion = '2.0.0';
 export const dialect = 'https://json-schema.org/draft/2020-12/schema';
 export type Schema = { readonly $schema: typeof dialect; readonly [keyword: string]: unknown };
 export type NonEmpty<T> = readonly [T, ...T[]];

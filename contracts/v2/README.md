@@ -1,6 +1,6 @@
 # PIMS data type contract
 
-**API 2.0.0-draft.1 · December 16, 2026 · For review**
+**Target API 2.0.0 · December 18, 2026 · Integration draft for review**
 
 This draft gives a renderer a description of a configured value and gives a data type enough history to reconcile a proposal. A renderer can use any language and stack. It can display values, send inputs and show review choices without running type code.
 
@@ -130,7 +130,7 @@ The field and proposal protocol will define the surrounding messages. A renderer
 | Verified API | Draft handling |
 | --- | --- |
 | `1.0.0` | Keep the existing five operations and pairwise merge for supported uses. No `describe` call. Use read-only JSON when the renderer has no native view. Never fold a sequence of pairwise calls into an assumed history-aware result. |
-| `2.0.0-draft.1` | Use this interface in development only. An implementation missing a required operation fails conformance. |
+| `2.0.0` | Development target for the breaking interface. An implementation missing a required operation fails conformance. |
 | Unknown or disabled | Keep the exact pin and available evidence. Do not run the package or guess compatibility from its name, method count or version ordering. |
 
 Select the interface from verified API metadata. An exact release pin contains `id`, `version`, `digest` and `manifestDigest`. A local alias, field name or preset has no effect on identity. Access to an archive alone grants no execution permission. This draft proposes checking permission before any package evaluation, including inspection at startup. The current host has no draft support.
