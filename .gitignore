@@ -2,6 +2,7 @@ node_modules/
 dist/
 releases/
 downloads/
+offline/
 *.dpapi
 *.pem
 *.key

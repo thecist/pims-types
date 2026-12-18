@@ -2,6 +2,28 @@
 
 This collection owns the Duration and TagSet implementations, the public signing identities, the exact version pins, and the draft data type contract. The [host](https://github.com/thecist/PIMS) consumes verified installations. [pims-cli](https://github.com/thecist/pims-cli) owns package signing, verification, installation and registry access. The [renderers](https://github.com/thecist/pims-renderers) choose their own presentation and presets.
 
+## Get Duration and TagSet 2.0.0
+
+The [public release](https://github.com/thecist/pims-types/releases/tag/v2.0.0) contains both signed packages. You can install them without an AWS account or a GitHub login. The package names are `duration` and `tag-set`. Review the independent [Duration pin](pins/duration/2.0.0.json) and [TagSet pin](pins/tag-set/2.0.0.json) in a trusted checkout.
+
+With the GitHub-enabled CLI, run the following from this collection. Use Node.js 24 or newer and trusted sibling checkouts of PIMS and pims-cli.
+
+```sh
+npm --prefix ../PIMS ci --ignore-scripts
+npm --prefix ../pims-cli ci --ignore-scripts
+npm --prefix ../pims-cli run build
+node ../pims-cli/dist/cli.js install ../PIMS duration@2.0.0 tag-set@2.0.0
+node ../pims-cli/dist/cli.js types:verify ../PIMS ../PIMS/.pims/types
+```
+
+For offline installation or an earlier API 2 CLI, extract [PIMS-types-2.0.0.zip](https://github.com/thecist/pims-types/releases/download/v2.0.0/PIMS-types-2.0.0.zip) into a separate directory named `offline`. Use the pins from this checkout, independently of the copy included with the download.
+
+```sh
+node ../pims-cli/dist/cli.js types:install ../PIMS ../PIMS/.pims/types pins/duration/2.0.0.json offline/downloads/duration/2.0.0 pins/tag-set/2.0.0.json offline/downloads/tag-set/2.0.0
+```
+
+Save the verified fingerprint and follow the [host activation guide](https://github.com/thecist/PIMS/blob/main/host/README.md). Installation leaves existing fields bound to their exact releases.
+
 ## Build and test
 
 Use Node.js 24 or newer. No host, signing key or AWS account is needed for these checks.
@@ -17,7 +39,7 @@ npm test
 
 The [contract](contracts/v2/README.md) and [examples](contracts/v2/examples.json) define six required operations. Descriptions depend on settings. Merge takes ordered histories and returns effective edits, a partial result or a request for review. Run `npm run test:contract` for the contract subset. The full suite includes both implementations.
 
-The only supported interface is 2.0.0. Package versions remain independent. Both packages are targeting version 2.0.0 for the breaking release. Historical 1.0.0 bundles and pins must stay intact. No automatic publication or migration occurs.
+The only supported interface is 2.0.0. Package versions remain independent. Duration and TagSet 2.0.0 implement this interface. Historical 1.0.0 bundles and pins must stay intact. No automatic publication or migration occurs.
 
 ## Verify a staged API 2 release
 

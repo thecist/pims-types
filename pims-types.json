@@ -4,6 +4,7 @@
     "tag-set"
   ],
   "scope": "thecist",
+  "github": "thecist/pims-types",
   "registry": {
     "profile": "pims",
     "region": "us-west-2",
