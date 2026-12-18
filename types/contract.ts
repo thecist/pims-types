@@ -2,19 +2,6 @@ export interface FieldSettings {
   autoResolveConflicts?: boolean;
 }
 
-export type MergeResult<Edit> =
-  | { kind: 'Apply'; edit: Edit }
-  | { kind: 'NeedsReview'; reason: string; left: Edit; right: Edit };
-
-export interface DataType<Input, Value, Edit, Settings> {
-  settingsSchema: { type: 'object'; properties: Record<string, unknown>; additionalProperties: boolean };
-  validate(value: unknown, settings: Settings): boolean;
-  interpret(current: Value, input: Input, settings: Settings): Edit;
-  apply(current: Value, edit: Edit): Value;
-  diff(previous: Value, next: Value): Edit;
-  merge(base: Value, left: Edit, right: Edit, settings: Settings): MergeResult<Edit>;
-}
-
 export function isObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }

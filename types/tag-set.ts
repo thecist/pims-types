@@ -1,5 +1,5 @@
 import { isObject, settingsSchema, validSettings } from './contract.js';
-import type { DataType, FieldSettings, MergeResult } from './contract.js';
+import type { FieldSettings } from './contract.js';
 
 export type TagSet = string[];
 export type TagEdit = { kind: 'TagsChanged'; add: string[]; remove: string[] };
@@ -60,19 +60,7 @@ function diff(previous: TagSet, next: TagSet): TagEdit {
   };
 }
 
-function merge(base: TagSet, left: TagEdit, right: TagEdit, settings: TagSettings): MergeResult<TagEdit> {
-  interpret(base, left, settings);
-  interpret(base, right, settings);
-  const review = (reason: string): MergeResult<TagEdit> => ({ kind: 'NeedsReview', reason, left, right });
-  if (settings.autoResolveConflicts === false) return review('Automatic merging disabled.');
-  if (intersects(left.add, right.remove) || intersects(left.remove, right.add)) {
-    return review('The same tag was added and removed.');
-  }
-  if (!validate(apply(apply(base, left), right), settings)) return review('Combined tags exceed maxTags.');
-  return { kind: 'Apply', edit: right };
-}
-
-const tagSet: DataType<string | TagEdit, TagSet, TagEdit, TagSettings> = {
-  settingsSchema: settingsSchema('maxTags'), validate, interpret, apply, diff, merge
+const tagSet = {
+  settingsSchema: settingsSchema('maxTags'), validate, interpret, apply, diff
 };
 export default tagSet;

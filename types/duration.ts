@@ -1,5 +1,5 @@
 import { isObject, natural, settingsSchema, validSettings } from './contract.js';
-import type { DataType, FieldSettings, MergeResult } from './contract.js';
+import type { FieldSettings } from './contract.js';
 
 export type Duration = { seconds: number };
 export type DurationEdit =
@@ -75,26 +75,7 @@ function diff(previous: Duration, next: Duration): DurationEdit {
   return { kind: 'SecondsSet', seconds: next.seconds };
 }
 
-function merge(base: Duration, left: DurationEdit, right: DurationEdit,
-               settings: DurationSettings): MergeResult<DurationEdit> {
-  interpret(base, left, settings);
-  interpret(base, right, settings);
-  const review = (reason: string): MergeResult<DurationEdit> => ({ kind: 'NeedsReview', reason, left, right });
-  if (settings.autoResolveConflicts === false) return review('Automatic merging disabled.');
-  const additive = (edit: DurationEdit) => edit.kind === 'MinutesAdded' || edit.kind === 'SecondsAdded';
-  const compatible = (additive(left) && additive(right)) ||
-    (left.kind === 'Multiplied' && right.kind === 'Multiplied') ||
-    (left.kind === 'SecondsSet' && right.kind === 'SecondsSet' && left.seconds === right.seconds);
-  if (!compatible) return review('Competing duration instructions.');
-  try {
-    if (validate(apply(apply(base, left), right), settings)) return { kind: 'Apply', edit: right };
-  } catch (error) {
-    if (!(error instanceof RangeError)) throw error;
-  }
-  return review('Combined duration exceeds the allowed range.');
-}
-
-const duration: DataType<string | DurationEdit, Duration, DurationEdit, DurationSettings> = {
-  settingsSchema: settingsSchema('maxSeconds'), validate, interpret, apply, diff, merge
+const duration = {
+  settingsSchema: settingsSchema('maxSeconds'), validate, interpret, apply, diff
 };
 export default duration;

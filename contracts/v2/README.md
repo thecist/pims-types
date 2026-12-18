@@ -125,15 +125,14 @@ Keep the full original proposal and the effective transition separately. A decis
 
 The field and proposal protocol will define the surrounding messages. A renderer remains free to choose its submission boundaries and offline queue. Returning work pauses autosubmit.
 
-## 6. Compatibility and migration
+## 6. Versioning and migration
 
 | Verified API | Draft handling |
 | --- | --- |
-| `1.0.0` | Keep the existing five operations and pairwise merge for supported uses. No `describe` call. Use read-only JSON when the renderer has no native view. Never fold a sequence of pairwise calls into an assumed history-aware result. |
 | `2.0.0` | Development target for the breaking interface. An implementation missing a required operation fails conformance. |
 | Unknown or disabled | Keep the exact pin and available evidence. Do not run the package or guess compatibility from its name, method count or version ordering. |
 
-Select the interface from verified API metadata. An exact release pin contains `id`, `version`, `digest` and `manifestDigest`. A local alias, field name or preset has no effect on identity. Access to an archive alone grants no execution permission. This draft proposes checking permission before any package evaluation, including inspection at startup. The current host has no draft support.
+Require exactly 2.0.0 in the signed API metadata. An exact release pin contains `id`, `version`, `digest` and `manifestDigest`. A local alias, field name or preset has no effect on identity. Access to an archive alone grants no execution permission. This draft proposes checking permission before any package evaluation, including inspection at startup. The development host checks the signed API version before loading the type.
 
 Every migration requires explicit action and verification of every current cell. Preserving one logical field across a new revision, conversion without executing disabled code, historical recovery, concurrent writes, pending proposals and previous offline drafts remain separate design questions.
 
@@ -152,8 +151,8 @@ The [development checker](check.ts) checks structure, cross-field constraints an
 
 ### December 17 implementation trial
 
-Run `npm test` to exercise the [experimental implementations](../../experiments/v2) alongside the signed API and the checker. [These tests](../../test/experiments.test.ts) call the actual descriptions, validation and merges for all six configured schemas and the nine Duration and TagSet histories. They check replay, decision kinds, return positions, choice values and exact outcomes. The shared examples remain independent expectations.
+Run `npm test` to exercise the [experimental implementations](../../experiments/v2) with the contract checker. [These tests](../../test/experiments.test.ts) call the actual descriptions, validation and merges for all six configured schemas and the nine Duration and TagSet histories. They check replay, decision kinds, return positions, choice values and exact outcomes. The shared examples remain independent expectations.
 
 Duration preserves additive operations, holds mixed instructions for review, and can offer a choice to apply an adjustment after a committed multiplication. TagSet accepts `allowedTags` as a list or `null`, checks canonical storage order and keeps changes that share a tag together. With `atomic: true`, a conflict holds the whole proposal. These settings and choices are experimental type behavior. The field still controls approval.
 
-**For review** are the draft version, schema dialect, legacy fallback, index representation, no-op behavior and choice format. The signed 1.0.0 interface and active installations are unchanged.
+**For review** are the schema dialect, index representation, no-op behavior and choice format. Historical releases and pins remain archived.

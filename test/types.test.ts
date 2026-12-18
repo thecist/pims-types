@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import duration from '../types/duration.js';
-import tagSet from '../types/tag-set.js';
+import duration from '../experiments/v2/duration.js';
+import tagSet from '../experiments/v2/tag-set.js';
 import { exercise } from './checks.js';
 
 test('duration preserves the difference between adding 15, doubling and setting 30', () => {
@@ -26,12 +26,12 @@ test('concurrent duration edits keep the proposal when settings or order require
   const add = duration.interpret(base, '+1m', {});
   const left = duration.interpret(base, '20m', {});
   const right = duration.interpret(base, '30m', {});
-  assert.equal(duration.merge(base, left, right, {}).kind, 'NeedsReview');
-  assert.equal(duration.merge(base, left, left, {}).kind, 'Apply');
-  assert.equal(duration.merge(base, add, add, { maxSeconds: 960 }).kind, 'NeedsReview');
-  assert.equal(duration.merge(base, add, add, { autoResolveConflicts: false }).kind, 'NeedsReview');
+  assert.equal(duration.merge(base, [left], [right], {}).kind, 'NeedsReview');
+  assert.equal(duration.merge(base, [left], [left], {}).kind, 'Apply');
+  assert.equal(duration.merge(base, [add], [add], { maxSeconds: 960 }).kind, 'NeedsReview');
+  assert.equal(duration.merge(base, [add], [add], { autoResolveConflicts: false }).kind, 'NeedsReview');
   const subtract = duration.interpret(base, '-10m', {});
-  assert.equal(duration.merge(base, subtract, subtract, {}).kind, 'NeedsReview');
+  assert.equal(duration.merge(base, [subtract], [subtract], {}).kind, 'NeedsReview');
 });
 
 test('serialized sequences and snapshot diffs reproduce independently computed durations', () => {
@@ -62,8 +62,8 @@ test('TagSet enforces sorted, duplicate-free strings, bounds, and explicit remov
   const base = ['home'];
   const left = tagSet.interpret(base, 'work', {});
   const right = tagSet.interpret(base, 'school', {});
-  assert.equal(tagSet.merge(base, left, right, { maxTags: 2 }).kind, 'NeedsReview');
-  assert.equal(tagSet.merge(base, left, right, { autoResolveConflicts: false }).kind, 'NeedsReview');
+  assert.equal(tagSet.merge(base, [left], [right], { maxTags: 2 }).kind, 'NeedsReview');
+  assert.equal(tagSet.merge(base, [left], [right], { autoResolveConflicts: false }).kind, 'NeedsReview');
   assert.deepEqual(tagSet.apply(tagSet.apply(base, left), left), ['home', 'work']);
   assert.deepEqual(base, ['home']);
 });

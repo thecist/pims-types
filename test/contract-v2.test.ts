@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import duration from '../types/duration.js';
-import tags from '../types/tag-set.js';
+import duration from '../experiments/v2/duration.js';
+import tags from '../experiments/v2/tag-set.js';
 import {
   apiVersion, dialect, type DataType, type MergeRequest, type MergeResult
 } from '../contracts/v2/contract.js';
@@ -105,11 +105,12 @@ test('all configured descriptions agree with the acceptance examples', () => {
   }
 });
 
-test('1.0.0 has no describe method and still accepts pairwise edits', () => {
-  assert(!('describe' in duration) && !('describe' in tags));
+test('both implementations describe configured values and consume ordered histories', () => {
+  assert.equal(duration.describe({}).type, 'object');
+  assert.equal(tags.describe({}).type, 'array');
   const base = { seconds: 900 };
   const edit = duration.interpret(base, '+15m', {});
-  assert.equal(duration.merge(base, edit, edit, {}).kind, 'Apply');
+  assert.deepEqual(duration.merge(base, [edit], [edit], {}), { kind: 'Apply', effectiveEdits: [edit] });
   assert.equal(tags.validate(['urgent', 'bug'], {}), false);
   assert.deepEqual(tags.apply(['urgent'], tags.interpret(['urgent'], 'bug', {})), ['bug', 'urgent']);
 });

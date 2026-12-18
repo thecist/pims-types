@@ -1,4 +1,3 @@
-// Experimental only. Reuse the exact value operations without changing the 1.0.0 entry.
 import original, { type Duration, type DurationEdit, type DurationSettings } from '../../types/duration.js';
 import { dialect, type DataType, type MergeResult, type NonEmpty } from '../../contracts/v2/contract.js';
 
