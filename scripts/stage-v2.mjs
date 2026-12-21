@@ -16,4 +16,18 @@ for (const name of ['duration', 'tag-set', 'string']) {
       writeFileSync(dest + '/' + output + ext, local);
     }
   }
+  // Separate fixture entry points leave the release build byte-for-byte intact.
+  const draft = 'dist/resolutions/' + name;
+  mkdirSync(draft, { recursive:true });
+  for (const file of ['index', 'contract', 'value', 'value-contract']) {
+    const target = file === 'index' ? 'base' : file;
+    writeFileSync(draft + '/' + target + '.js',readFileSync(dest + '/' + file + '.js'));
+  }
+  for (const file of [name,'offers']) {
+    const source = readFileSync('dist/experiments/resolutions/' + file + '.js','utf8');
+    const output = file === name ? 'index' : file;
+    writeFileSync(draft + '/' + output + '.js',source
+      .replaceAll('../v2/' + name + '.js','./base.js')
+      .replaceAll('../../types/' + name + '.js','./value.js'));
+  }
 }

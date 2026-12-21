@@ -7,7 +7,8 @@
     "build": "tsc && node scripts/stage-v2.mjs",
     "test": "npm run build && node --test dist/test/*.test.js",
     "test:string:integration": "npm run build && node --test test/string.integration.mjs",
-    "test:contract": "npm run build && node --test dist/test/contract-v2.test.js"
+    "test:resolutions:integration": "npm run build && node --test --test-concurrency=1 test/string.integration.mjs test/resolutions.integration.mjs",
+    "test:contract": "npm run build && node --test dist/test/contract-v2.test.js dist/test/resolutions.test.js"
   },
   "devDependencies": {
     "@types/node": "24",
