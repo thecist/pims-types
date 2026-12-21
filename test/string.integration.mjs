@@ -74,6 +74,14 @@ test('STRING-01 TYPE-01–04 exact installation and isolated Unicode operations'
   assert.equal(merge([middle], [name]), 'Alex');
   assert.equal(merge([name, { kind: 'insert', at: 1, text: '-' }, { kind: 'prepend', text: 'Dear ' }],
     [middle]), 'Dear A-iex');
+  const gap = { kind: 'insert', at: 1, text: 'X' };
+  const cut = { kind: 'delete', start: 0, end: 1 };
+  const incoming = [cut, cut, { kind: 'insert', at: 0, text: 'z' }];
+  for (const settings of [{}, auto]) {
+    const plan = run('merge', 'abc', [gap], incoming, settings);
+    assert.equal(plan.kind, 'Apply');
+    assert.equal(plan.effectiveEdits.reduce((v, op) => api.apply(v, op), 'aXbc'), 'Xzc');
+  }
   assert.equal(outcome.effectiveEdits.reduce((v, e) => api.apply(v, e), 'A' + full.slice(2)), 'A' + full.slice(2, -2) + 'B');
   assert.throws(() => types.run({ ...pin, digest: pin.id }, 'validate', 'x', {}));
 });
