@@ -6,6 +6,7 @@
   "scripts": {
     "build": "tsc && node scripts/stage-v2.mjs",
     "test": "npm run build && node --test dist/test/*.test.js",
+    "test:string:integration": "npm run build && node --test test/string.integration.mjs",
     "test:contract": "npm run build && node --test dist/test/contract-v2.test.js"
   },
   "devDependencies": {

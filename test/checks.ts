@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-type Name = 'duration' | 'tag-set';
+type Name = 'duration' | 'tag-set' | 'string';
 
 type Machine = {
   settingsSchema: Record<string, unknown>;
@@ -22,6 +22,21 @@ export function exercise(name: Name, machine: Machine) {
   for (const method of [validate, interpret, apply, diff, merge]) assert.equal(typeof method, 'function');
   const properties = settingsSchema.properties as Record<string, unknown>;
   assert.ok(properties.autoResolveConflicts);
+  if (name === 'string') {
+    assert.equal(machine.describe({}).type, 'string');
+    assert.equal(validate('👩‍💻', { maxLength: 3 }), true);
+    assert.equal(validate('👩‍💻', { maxLength: 2 }), false);
+    const base = 'A👩‍💻B';
+    const left = interpret(base, { kind: 'replace', start: 1, end: 4, text: 'x' }, {});
+    const right = interpret(base, { kind: 'replace', start: 1, end: 4, text: 'y' }, {});
+    assert.equal(apply(base, replay(left)), 'AxB');
+    assert.equal(apply(base, replay(diff(base, 'A👩💻B'))), 'A👩💻B');
+    assert.equal(merge(base, [left], [right], {}).kind, 'NeedsReview');
+    const result = merge(base, [left], [right], { autoResolveConflicts: true });
+    assert.equal(result.kind, 'Apply');
+    assert.equal(result.effectiveEdits!.reduce<unknown>((value, edit) => apply(value, edit), 'AxB'), 'AyB');
+    return;
+  }
   assert.equal(machine.describe({}).type, name === 'duration' ? 'object' : 'array');
   if (name === 'duration') {
     const start = { seconds: 900 };

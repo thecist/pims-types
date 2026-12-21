@@ -1,6 +1,6 @@
 // Flat, self-contained API 2 modules, sharing the original value semantics.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-for (const name of ['duration', 'tag-set']) {
+for (const name of ['duration', 'tag-set', 'string']) {
   const dest = 'dist/api2/' + name;
   mkdirSync(dest, { recursive: true });
   for (const ext of ['.js', '.d.ts']) {
