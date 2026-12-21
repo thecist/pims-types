@@ -1,47 +1,8 @@
-// Opt-in integration exercise against sibling checkouts. No project signing
-// identities, release directories, interactive sessions or live grants.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { generateKeyPairSync, randomUUID } from 'node:crypto';
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
-import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
-import { buffer } from 'node:stream/consumers';
-import { pathToFileURL } from 'node:url';
-import { gzipSync } from 'node:zlib';
+import { randomUUID } from 'node:crypto';
 import { exercise } from '../dist/test/checks.js';
-
-const host = resolve(process.env.PIMS_TEST_HOST || '../PIMS');
-const cli = resolve(process.env.PIMS_TEST_CLI || '../pims-cli');
-const load = (root, path) => import(pathToFileURL(join(root, path)).href);
-const { createIdentity, signRelease } = await load(cli, 'dist/author/crypto.js');
-const { install } = await load(cli, 'dist/installer.js');
-const { verifyCandidate, loadTypes } = await load(host, 'host/types/tooling.js');
-const { isolatedStore, request, session } = await load(host, 'test/support.js');
-const { pack } = createRequire(join(host, 'package.json'))('tar-stream');
-
-async function fixture(t) {
-  const dir = mkdtempSync(join(tmpdir(), 'pims-string-test-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const tar = pack();
-  const bytes = buffer(tar);
-  const metadata = { name: '@fixture/string', type: 'module', exports: './index.js', version: '0.0.0' };
-  tar.entry({ name: 'package/package.json' }, JSON.stringify(metadata));
-  const staged = resolve('dist/api2/string');
-  for (const name of readdirSync(staged)) tar.entry({ name: 'package/' + name }, readFileSync(join(staged, name)));
-  tar.finalize();
-  const key = () => generateKeyPairSync('ed25519').privateKey;
-  const signer = key();
-  const { pin, bundle } = signRelease('string', metadata.version, gzipSync(await bytes), createIdentity(signer, key()), signer);
-  const file = join(dir, 'pin.json'), destination = join(dir, 'installed');
-  writeFileSync(file, JSON.stringify(pin));
-  for (const [name, data] of Object.entries(bundle)) writeFileSync(join(dir, name), data);
-  const { fingerprint } = await install(destination, [[file, dir]], verifyCandidate);
-  const reopen = () => loadTypes(destination, fingerprint);
-  const types = await reopen();
-  return { pin, types, reopen };
-}
+import { fixture, isolatedStore, request, session } from './fixture.mjs';
 
 test('STRING-01 TYPE-01–04 exact installation and isolated Unicode operations', async t => {
   const { pin, types, reopen } = await fixture(t);

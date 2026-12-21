@@ -1,0 +1,56 @@
+// Opt-in integration exercise against sibling checkouts. No project signing
+// identities, release directories, interactive sessions or live grants.
+import { generateKeyPairSync } from 'node:crypto';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { buffer } from 'node:stream/consumers';
+import { pathToFileURL } from 'node:url';
+import { gzipSync } from 'node:zlib';
+
+const host = resolve(process.env.PIMS_TEST_HOST || '../PIMS');
+const cli = resolve(process.env.PIMS_TEST_CLI || '../pims-cli');
+const load = (root, path) => import(pathToFileURL(join(root, path)).href);
+const { createIdentity, signRelease } = await load(cli, 'dist/author/crypto.js');
+const { install } = await load(cli, 'dist/installer.js');
+const { verifyCandidate, loadTypes } = await load(host, 'host/types/tooling.js');
+export const { isolatedStore, request, session } = await load(host, 'test/support.js');
+const { pack } = createRequire(join(host, 'package.json'))('tar-stream');
+
+async function bundleFor(dir, type, format) {
+  const tar = pack();
+  const bytes = buffer(tar);
+  // Exercise operator pin matching for the two known editors using fresh test identities.
+  const version = format && ['duration','tag-set'].includes(type) ? '2.0.0' : '0.0.0';
+  const metadata = { name: '@fixture/'+type, type: 'module', exports: './index.js', version };
+  if (format) metadata.pimsMerge = format;
+  tar.entry({ name: 'package/package.json' }, JSON.stringify(metadata));
+  const staged = resolve('dist',format ? 'resolutions' : 'api2',type);
+  for (const name of readdirSync(staged)) tar.entry({ name: 'package/' + name }, readFileSync(join(staged, name)));
+  tar.finalize();
+  const key = () => generateKeyPairSync('ed25519').privateKey;
+  const signer = key();
+  const { pin, bundle } = signRelease(type, metadata.version, gzipSync(await bytes), createIdentity(signer, key()), signer);
+  const file = join(dir, 'pin.json');
+  writeFileSync(file, JSON.stringify(pin));
+  for (const [name, data] of Object.entries(bundle)) writeFileSync(join(dir, name), data);
+  return {pin,file};
+}
+
+export async function fixture(t, names=['string'], format) {
+  const root = mkdtempSync(join(tmpdir(),'pims-types-test-'));
+  t.after(() => rmSync(root, {recursive:true,force:true}));
+  const sources = [], pins = {};
+  for (const name of names) {
+    const dir = mkdtempSync(join(root,'fixture-'));
+    const {pin,file} = await bundleFor(dir,name,format);
+    sources.push([file,dir]);
+    pins[name]=pin;
+  }
+  const destination = join(root,'installed');
+  const { fingerprint } = await install(destination, sources, verifyCandidate);
+  const reopen = () => loadTypes(destination, fingerprint);
+  const types = await reopen();
+  return { pin:pins.string, pins, types, reopen };
+}

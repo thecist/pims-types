@@ -4,6 +4,12 @@ This collection owns the Duration and TagSet implementations, the public signing
 
 [String](experiments/v2/string.md) is available for development and testing. It supports Unicode text, ordered edits and optional automatic conflict resolution. It has no release identity or published pin yet.
 
+## Test the revised merge contract locally
+
+The [resolution list draft](contracts/v2/resolutions/README.md) adds explicit selection, partial choices and full return. The [three adapters](experiments/resolutions) run separately from the original API 2 builds. `npm test` stages both sets and runs the contract and type tests. This does not sign or publish a release.
+
+To exercise signed test packages, use compatible sibling checkouts of PIMS, built pims-cli and pims-renderers, with their dependencies installed. Optionally set `PIMS_TEST_HOST`, `PIMS_TEST_CLI` and `PIMS_TEST_RENDERERS` to those directories. Point `PIMS_TEST_DATABASE_URL` at a disposable PostgreSQL database, then run `npm run test:resolutions:integration`. The suite generates fresh signing identities for its temporary fixtures. It checks actual pins, denied actions, private receipts, approved changes, replay and restore. Never use these identities in an interactive installation.
+
 ## Get Duration and TagSet 2.0.0
 
 The [public release](https://github.com/thecist/pims-types/releases/tag/v2.0.0) contains both signed packages. You can install them without an AWS account or a GitHub login. The package names are `duration` and `tag-set`. Review the independent [Duration pin](pins/duration/2.0.0.json) and [TagSet pin](pins/tag-set/2.0.0.json) in a trusted checkout.
