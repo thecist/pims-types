@@ -31,7 +31,9 @@ function project(size: number, edits: readonly Edit[]): Change[] {
     for (; i < changes.length; i++) {
       const c = changes[i]!;
       const stop = c.start + offset + lengthOf(c.text);
-      if (stop > start || (stop === start && !c.text && start === end)) break;
+      // A deletion ends at this gap. Keep it separate from a subsequent
+      // insertion so an intervening committed edit can still target the gap.
+      if (stop > start) break;
       offset += shift(c);
     }
     let from = start - offset, to = end - offset;
@@ -39,7 +41,7 @@ function project(size: number, edits: readonly Edit[]): Change[] {
     for (; j < changes.length; j++) {
       const c = changes[j]!;
       const pos = c.start + offset;
-      if (pos >= end && !(pos === end && !c.text && start === end)) break;
+      if (pos >= end) break;
       if (pos < start) {
         from = c.start;
         prefix = slice(c.text, 0, start - pos);

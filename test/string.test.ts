@@ -184,6 +184,26 @@ test('STRING-03 STRING-04 transform ordered edits through each committed operati
   assert.equal(merged('abcdef', [del(1, 4)], [replace(4, 5, 'E')]), 'aEf');
 });
 
+test('STRING-03 STRING-04 a positional insertion after adjacent deletes keeps the gap between them', () => {
+  const gap: [Edit] = [insert(1, 'X')];
+  const changes: [Edit, Edit, Edit] = [del(0, 1), del(0, 1), insert(0, 'z')];
+  for (const settings of [{}, auto]) {
+    assert.equal(merged('abc', gap, [changes[0], changes[1]], settings), 'Xc');
+    assert.equal(merged('abc', gap, changes, settings), 'Xzc');
+    assert.equal(merged('abc', changes, gap, settings), 'zXc');
+  }
+});
+
+test('STRING-04 delayed delete followed by insert remains two operations for the next proposal', () => {
+  const earlier = [append('!')];
+  const first = run('Sam', earlier, [del(0, 3), insert(0, 'Alex')]).result;
+  assert.equal(first.kind, 'Apply');
+  assert.deepEqual(first.effectiveEdits, [del(0, 3), insert(0, 'Alex')]);
+  const next = [replace(1, 2, 'i')] as [Edit];
+  assert.equal(merged('Sam', [...earlier, ...first.effectiveEdits], next, auto), 'Alexi!');
+  assert.equal(merged('Sam', [...earlier, replace(0, 3, 'Alex')], next, auto), 'Aiex!');
+});
+
 test('STRING-03 independent sequences preserve both sides in either commit order', () => {
   let seed = 42;
   function pick(n: number) {
