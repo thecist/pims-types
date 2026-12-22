@@ -23,7 +23,8 @@ for (const name of ['duration', 'tag-set', 'string']) {
     const target = file === 'index' ? 'base' : file;
     writeFileSync(draft + '/' + target + '.js',readFileSync(dest + '/' + file + '.js'));
   }
-  for (const file of [name,'offers']) {
+  const extra = name === 'string' ? ['graphemes','unicode-grapheme-data'] : [];
+  for (const file of [name,'offers',...extra]) {
     const source = readFileSync('dist/experiments/resolutions/' + file + '.js','utf8');
     const output = file === name ? 'index' : file;
     writeFileSync(draft + '/' + output + '.js',source

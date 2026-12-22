@@ -4,6 +4,8 @@ import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 import { checkTransition, compileDescription } from '../contracts/v2/check.js';
 import type { NonEmpty } from '../contracts/v2/contract.js';
+// Compatibility coverage for the original unmarked API 2 experiment.
+// Current selection and field-unit rules live in redesign.test.ts.
 import string from '../experiments/v2/string.js';
 import type { Edit, Settings } from '../types/string.js';
 import { exercise } from './checks.js';

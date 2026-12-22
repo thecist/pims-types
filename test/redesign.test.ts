@@ -117,7 +117,73 @@ test('STRING-03 REVIEW-08 a reviewer can keep a disputed amount and accept an in
   }
 });
 
-test('STRING-04 the redesign preserves operations, independent text, Unicode, and both conflict orders',()=>{
+test('STRING-05 REVIEW-08/09 a vanished inner selection returns the original operation and offers an explicit alternative',()=>{
+  const inner=replace(1,2,'i'),outer=replace(0,3,'Alex');
+  const removed:Edit[]=[{kind:'delete',start:0,end:3},{kind:'insert',at:0,text:'Alex'}];
+  const move:Edit[]=[{kind:'insert',at:1,text:'-'},{kind:'prepend',text:'Dear '},append('!')];
+  for(const [log,head,alternative,reason] of [
+    [[outer],'Alex','Aiex',/replaced/],[removed,'Alex','Alexi',/removed/],
+    [[outer,...move],'Dear A-lex!','Dear A-iex!',/replaced/],
+    [[{kind:'prepend',text:'Z'},replace(1,4,'Alex')],'ZAlex','ZAiex',/replaced/]
+  ] as const) {
+    for (const autoResolveConflicts of [false,true]) {
+      const settings={autoResolveConflicts};
+      const plan=string.merge('Sam',log,[inner],settings);
+      const request={base:'Sam',committedEdits:log,proposedEdits:[inner] as const,settings};
+      const {options}=checkResolutionTransition(string,request,head,plan);
+      assert.equal(plan.selectedId,autoResolveConflicts?'return':null);
+      assert.deepEqual(options.find(o=>o.id==='return'),{id:'return',value:head,remaining:[inner]});
+      assert.deepEqual(options.find(o=>o.id==='apply'),{id:'apply',value:alternative,remaining:[]});
+      const back=plan.resolutions.find(o=>o.kind==='Return');
+      assert.match(back!.reason,reason);
+      if (!autoResolveConflicts) assert.match(plan.reason!,reason);
+    }
+  }
+});
+
+test('STRING-06 exact code point inputs and length limits, optional whole grapheme boundaries',()=>{
+  const settings={useGraphemeClusters:true,maxLength:15};
+  const edit:Edit={kind:'delete',start:1,end:2};
+  const bad={...settings,useGraphemeClusters:1};
+  assert.equal(string.validate('abc',bad as unknown as typeof settings),false);
+  assert.throws(()=>string.describe(bad as unknown as typeof settings));
+  for (const group of ['e\u0301','👩‍💻','👩🏿','🇳🇬','\r\n','👨‍👩‍👦','क्‍ष']) {
+    const s='A'+group+'B';
+    const whole:Edit={kind:'delete',start:1,end:1+[...group].length};
+    assert.deepEqual(string.interpret(s,edit,{}),edit);
+    assert.deepEqual(string.interpret(s,whole,settings),whole);
+    assert.equal(string.apply(s,whole),'AB');
+    assert.throws(()=>string.interpret(s,edit,settings),/grapheme/);
+    assert.throws(()=>string.interpret(s,{kind:'insert',at:2,text:'x'},settings),/grapheme/);
+    assert.throws(()=>string.merge(s,[],[edit],settings),/grapheme/);
+    assert.equal(string.validate(s,{...settings,maxLength:3}),false);
+  }
+  assert.deepEqual(string.interpret('A👩💻B',edit,settings),edit);
+});
+
+test('STRING-06 do not split a cluster formed by another edit or expand the original deletion',()=>{
+  for(const [s,a,b,head] of [
+    ['👩💻',{kind:'insert',at:1,text:'\u200d'},{kind:'delete',start:1,end:2},'👩‍💻'],
+    ['Cafe',append('\u0301'),{kind:'delete',start:3,end:4},'Cafe\u0301']
+  ] as const) {
+    for(const autoResolveConflicts of [true,false]){
+      const settings={autoResolveConflicts,useGraphemeClusters:true};
+      const plan=string.merge(s,[a],[b],settings);
+      const request={base:s,committedEdits:[a],proposedEdits:[b] as const,settings};
+      const {options}=checkResolutionTransition(string,request,head,plan);
+      assert.equal(plan.selectedId,autoResolveConflicts?'return':null);
+      assert.deepEqual(options,[{id:'return',value:head,remaining:[b]}]);
+      assert.match(plan.resolutions[0].kind==='Return'?plan.resolutions[0].reason:'',/grapheme/);
+    }
+  }
+});
+
+test('STRING-07 the same operations use the same rules in financial and ordinary text',()=>{
+  const plan=(s:string)=>string.merge(s,[replace(4,8,'Sam')],[replace(10,13,'200')],{});
+  assert.deepEqual(plan('Pay Alex $100'),plan('Tag Alex ~100'));
+});
+
+test('STRING-03–05 surviving selections follow relative positions, without a general larger-range rule',()=>{
   const name=replace(0,3,'Alex'),middle=replace(1,2,'i');
   function result(base:string,committed:Edit[],proposed:[Edit,...Edit[]]){
     const plan=string.merge(base,committed,proposed,{autoResolveConflicts:true});
@@ -126,9 +192,13 @@ test('STRING-04 the redesign preserves operations, independent text, Unicode, an
     return [...committed,...picked.effectiveEdits].reduce((v,e)=>string.apply(v,e),base);
   }
   assert.equal(string.merge('Sam',[name],[middle],{}).selectedId,null);
-  assert.equal(result('Sam',[name],[middle]),'Aiex');
   assert.equal(result('Sam',[middle],[name]),'Alex');
-  assert.equal(result('Sam',[{kind:'delete',start:0,end:3},{kind:'insert',at:0,text:'Alex'}],[middle]),'Alexi');
+  assert.equal(result('Sam',[{kind:'prepend',text:'Z'}],[middle]),'ZSim');
+  assert.equal(result('Sam',[{kind:'insert',at:1,text:'-'},{kind:'prepend',text:'Dear '},append('!')],[middle]),'Dear S-im!');
+  assert.equal(result('Sam',[replace(1,2,'b')],[middle]),'Sim');
+  assert.equal(result('Sam',[middle],[middle]),'Sim');
+  assert.equal(result('abcd',[replace(0,3,'ABC')],[replace(2,4,'XY')]),'ABXY');
+  assert.equal(result('Sam',[{kind:'delete',start:0,end:3},{kind:'insert',at:0,text:'Ham'}],[{kind:'delete',start:1,end:2}]),'Ham');
   const d:Edit={kind:'delete',start:0,end:1};
   assert.equal(result('abc',[{kind:'insert',at:1,text:'X'}],[d,d,{kind:'insert',at:0,text:'z'}]),'Xzc');
   assert.equal(result('👩💻',[{kind:'insert',at:1,text:'\u200d'}],[{...d,start:1,end:2}]),'👩\u200d');

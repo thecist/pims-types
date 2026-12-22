@@ -1,4 +1,6 @@
-# String
+# String · Original API 2 compatibility experiment
+
+These examples describe the original unmarked result format. See the [current resolution-list String](../resolutions/string.md) for the revised selection behavior, grapheme setting and full Return.
 
 String stores an exact JSON string. Spaces, accents, line endings, HTML entities and Markdown syntax survive unchanged. The empty string is present. Only the host manages absence. Lone UTF-16 surrogates are invalid.
 

@@ -2,7 +2,7 @@
 
 This collection owns the Duration and TagSet implementations, the public signing identities, the exact version pins, and the draft data type contract. The [host](https://github.com/thecist/PIMS) consumes verified installations. [pims-cli](https://github.com/thecist/pims-cli) owns package signing, verification, installation and registry access. The [renderers](https://github.com/thecist/pims-renderers) choose their own presentation and presets.
 
-[String](experiments/v2/string.md) is available for development and testing. It supports Unicode text, ordered edits and optional automatic conflict resolution. It has no release identity or published pin yet.
+[String](experiments/resolutions/string.md) is available for development and testing. It supports code point and extended grapheme editing, ordered operations and optional automatic conflict resolution. It has no release identity or published pin yet.
 
 ## Test the revised merge contract locally
 
