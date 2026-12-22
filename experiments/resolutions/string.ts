@@ -1,5 +1,5 @@
 import stable from '../v2/string.js';
-import {lengthOf, properties, validSettings, type Edit, type Settings as Limits} from '../../types/string.js';
+import {lengthOf, span, properties, validSettings, type Edit, type Settings as Limits} from '../../types/string.js';
 import type {NonEmpty} from '../../contracts/v2/contract.js';
 import type {Resolution, ResolutionType} from '../../contracts/v2/resolutions/contract.js';
 import {alternatives, apply, complete, partial} from './offers.js';
@@ -22,25 +22,121 @@ function requireLimits(settings:Settings):Limits {
   return result;
 }
 
-// A single inner replacement lost its target when a committed operation
-// removed the entire enclosing range. Follow earlier shifts, and leave
-// equal ranges, shared endpoints and other overlaps to the range transform.
-function vanished(edits:NonEmpty<Edit>,log:readonly Edit[]) {
-  const target=edits[0];
-  if (edits.length!==1 || target.kind!=='replace' || !target.text) return;
-  let {start,end}=target;
+type Loss='removed'|'replaced';
+type Group={loss?:Loss};
+type Step={start:number;end:number;after:number;offset:number;group:Group};
+
+// Follow an original selection through committed shifts. Keep ties, shared
+// endpoints and partial overlaps in the ordinary range reconciler.
+function vanished(start:number,end:number,log:readonly Edit[]):Loss|undefined {
   for (const e of log) {
     if (e.kind==='append') continue;
     const a=e.kind==='prepend'?0:e.kind==='insert'?e.at:e.start;
     const b='end' in e ? e.end : a;
+    const delta=('text' in e?lengthOf(e.text):0)-(b-a);
     if (b<=start) {
-      const delta=('text' in e?lengthOf(e.text):0)-(b-a);
       start+=delta;
       end+=delta;
     } else if (a<end) {
       if (a<start && end<b) return e.kind==='delete'?'removed':'replaced';
-      return;
+      // A preceding tie or overlap does not decide this case. Continue to
+      // look for a later operation enclosing the entire affected region.
+      start=Math.min(start,a);
+      end=Math.max(end,b)+delta;
     }
+  }
+}
+
+// Trace the selection back through this author's pre-states. Changes to
+// earlier output belong together. A later cut can also join two groups,
+// e.g. when one deletion takes both a new prefix and a disputed letter.
+function trace(start:number,end:number,prior:Step[],log:readonly Edit[]):Group {
+  let group:Group|undefined;
+  for(let i=prior.length-1;i>=0;i--) {
+    const step=prior[i]!;
+    if (step.after<=start) {
+      start+=step.end-step.after;
+      end+=step.end-step.after;
+    } else if (step.start<end) {
+      if (!group) group=step.group;
+      else if (step.group!==group) {
+        const joined=step.group;
+        if (joined.loss) group.loss=joined.loss;
+        for (const earlier of prior) if (earlier.group===joined) earlier.group=group;
+      }
+      if (step.start<=start && end<=step.after) return group;
+      start=Math.min(start,step.start);
+      end=Math.max(end,step.after)+step.end-step.after;
+    }
+  }
+  const loss=vanished(start,end,log);
+  group??={};
+  if (loss) group.loss=loss;
+  return group;
+}
+
+// Account for omitted operations only. Once a position falls within a
+// retained insertion, its original offset has already been calculated.
+function shiftBefore(start:number,steps:Step[],index:number) {
+  let offset=0;
+  for(let i=index-1;i>=0;i--) {
+    const step=steps[i]!;
+    if (step.after<=start) {
+      const undo=step.end-step.after;
+      start+=undo;
+      if (step.group.loss) offset+=undo;
+    } else if (step.start<start) return offset+step.offset;
+  }
+  return offset;
+}
+
+function surviving(base:string,log:readonly Edit[],edits:NonEmpty<Edit>) {
+  if (!log.some(e=>e.kind==='replace' || e.kind==='delete')) return;
+  const steps:Step[]=[],kept:Edit[]=[],held:number[]=[];
+  let size=lengthOf(base);
+  for (const edit of edits) {
+    const {start,end,text}=span(edit,size);
+    const after=start+lengthOf(text);
+    size+=after-end;
+    const group=edit.kind==='append'||edit.kind==='prepend'?{}:trace(start,end,steps,log);
+    steps.push({start,end,after,group,offset:0});
+  }
+  const loss=steps.find(step=>step.group.loss)?.group.loss;
+  if (!loss) return;
+  let omittedShift=0;
+  for (const [index,edit] of edits.entries()) {
+    const step=steps[index]!;
+    const {start,end,after}=step;
+    if (step.group.loss) {
+      held.push(index);
+      omittedShift+=end-after;
+      continue;
+    }
+    const offset=edit.kind==='append'?omittedShift:edit.kind==='prepend'?0:shiftBefore(start,steps,index);
+    step.offset=offset;
+    if (!offset || edit.kind==='append' || edit.kind==='prepend') kept.push(edit);
+    else if (edit.kind==='insert') kept.push({...edit,at:start+offset});
+    else kept.push({...edit,start:start+offset,end:end+offset});
+  }
+  return {loss,kept,held};
+}
+
+// The complete proposal and head have already passed the configured limits.
+// The temporary branch with held operations omitted is never submitted. A
+// smaller replacement may make room for text that only fits on the new head.
+function independentEdits(base:string,log:readonly Edit[],kept:Edit[],settings:Limits) {
+  if (!kept.length) return;
+  try {
+    const rest=stable.merge(base,log,[kept[0]!,...kept.slice(1)],
+      {...settings,minLength:0,maxLength:65536,autoResolveConflicts:false});
+    if (rest.kind!=='Apply' || !rest.effectiveEdits.length) return;
+    const head=log.reduce(stable.apply,base);
+    const next=rest.effectiveEdits.reduce(stable.apply,head);
+    if (stable.validate(next,settings)) return rest.effectiveEdits;
+  } catch (error) {
+    // An inseparable projection cannot supply a partial. The original
+    // request was validated separately and is still available in full.
+    if (!(error instanceof RangeError)) throw error;
   }
 }
 
@@ -98,12 +194,24 @@ const string: ResolutionType<Edit,string,Edit,Settings> = {
     }
     if (result.kind!=='NeedsReview') throw new TypeError('Unexpected range result.');
     const incoming=result.choices?.find(o=>o.id==='incoming');
-    const lost=vanished(edits,log);
-    if (lost) {
-      const reason='The text you edited was '+lost+'. Keep the current text and return the original edit.';
-      const other=incoming && safe(incoming.effectiveEdits) ?
-        [apply(incoming.effectiveEdits,lost==='removed'?'Insert at the surviving gap':'Use the same offset in the replacement')] : [];
-      return alternatives(reason,automatic?'return':null,...other);
+    const split=surviving(base,log,edits);
+    if (split) {
+      const {loss,kept,held}=split;
+      const reason='The text you edited was '+loss+'.';
+      const options:Resolution<Edit>[]=[];
+      if (incoming && safe(incoming.effectiveEdits)) {
+        options.push(apply(incoming.effectiveEdits,loss==='removed'?
+          'Insert at the surviving gap':'Use the same offset in the replacement'));
+      }
+      const rest=independentEdits(base,log,kept,cfg);
+      const canSplit=rest && safe(rest);
+      if (canSplit) {
+        options.push(partial('surviving','Keep the current selection and apply the independent edits',
+          rest,held,reason+' Review the old selection and any edits that depend on it.'));
+      }
+      const selection=canSplit?'surviving':'return';
+      const explanation=edits.length===1 ? reason+' Keep the current text and return the original edit.' : reason;
+      return alternatives(explanation,automatic?selection:null,...options);
     }
     if (incoming) {
       const options:Resolution<Edit>[]=[];
@@ -124,10 +232,10 @@ const string: ResolutionType<Edit,string,Edit,Settings> = {
       return alternatives(reason,automatic ? (canApply?'apply':'return') : null,...options);
     }
     const reason='The combined text violates the length limits.';
-    const split=prefix(base,log,edits,cfg,reason);
-    if (!split) return back(reason);
-    if (split.kind!=='Partial' || !safe(split.effectiveEdits)) return back(joined);
-    return alternatives(reason,automatic?split.id:null,split);
+    const fit=prefix(base,log,edits,cfg,reason);
+    if (!fit) return back(reason);
+    if (fit.kind!=='Partial' || !safe(fit.effectiveEdits)) return back(joined);
+    return alternatives(reason,automatic?fit.id:null,fit);
   }
 };
 export default string;

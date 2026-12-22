@@ -30,11 +30,20 @@ A positional insertion stays relative to the edited draft. An append follows the
 | --- | --- | --- | --- |
 | Sam | Change the name to Alex | Replace [1,2) with i | Return the inner edit and keep Alex. A reviewer can choose Aiex. |
 | Sam | Delete the name, then insert Alex | Replace [1,2) with i | Return the inner edit and keep Alex. The gap alternative yields Alexi. |
+| Sam | Replace the name with Alex | Replace [1,2) with i, then append ! | Partial produces Alex! and retains the old letter edit for revision. |
+| Sam | Replace [1,2) with i, then append ! | Replace [0,3) with Alex | Apply produces Alex! and keeps the separate punctuation. |
+| Alex | No change | Replace [1,2) with i, then append ! | Apply produces Aiex! because the author saw Alex. |
+| Meet Sam Lee today | Replace [5,12) with Alex | Replace [6,7) with i, insert ) at 12, then ( at 5 | Partial produces Meet (Alex) today. |
+| Meet Sam Lee today | Replace [5,12) with Alex | Paste (Sim Lee) over [5,12) | An equal-range replacement produces Meet (Sim Lee) today. |
 | Sam | Change the middle letter to i | Replace [0,3) with Alex | Apply the whole replacement, producing Alex. |
 | Sam | Prepend Z | Replace [1,2) with i | Apply the moved edit, producing ZSim. |
 | Sam | Replace [1,2) with b | Replace [1,2) with i | Apply the incoming replacement, producing Sim. |
 
-The missing-target rule covers a single nonempty replacement strictly inside an earlier removal or replacement after accounting for preceding shifts. Shared endpoints and partial overlaps retain the ordered range transform. With automatic conflict resolution off, the type leaves the conflicting choice to a reviewer. When an edit would split a cluster newly formed by another edit, the type withholds that candidate and explains the return. An append can still attach a mark to a new neighbor after an earlier deletion. These are consequences of the operation, independent of the sentence's meaning.
+String traces each edit through its author's earlier operations and the changes since their common base. If the original target was strictly inside an earlier replacement or removal, String protects the new contents. An edit to a surviving target follows it. Exact ties, shared endpoints and partial overlaps retain the ordered range transform. No language or word boundaries enter the decision.
+
+When a target disappears, the draft can select a Partial for independent text on either side, including positional insertions. Edits that change the same local output stay together, so deleting an inserted prefix together with the disputed text cannot accidentally preserve that prefix. The original proposal and actual merged value must satisfy the field limits. If nothing independent can be applied safely, the draft selects Return. A valid alternative using the old offset or the surviving gap remains available to an explicit reviewer. With automatic conflict resolution off, the type leaves the conflicting choice to a reviewer.
+
+When an edit would split a cluster newly formed by another edit, the type withholds that candidate and explains the return. An append can still attach a mark to a new neighbor after an earlier deletion.
 
 An independent trailing append or prepend may be accepted alone after a disputed fixed-width replacement. On overflow, disjoint fixed-width replacements may be accepted while a final append or prepend goes back. Other operations stay whole. A Partial points to ordered original indices. A full Return leaves the cell version unchanged. Only the field's policy and the host can authorize execution. The author decides whether to revise.
 
