@@ -1,118 +1,84 @@
 import stable, {type Settings} from '../v2/tag-set.js';
-import type { TagSet, TagEdit } from '../../types/tag-set.js';
-import type { Resolution, ResolutionType } from '../../contracts/v2/resolutions/contract.js';
-import { alternatives, apply, complete, partial } from './offers.js';
+import type {TagSet, TagEdit} from '../../types/tag-set.js';
+import type {OrderedType} from '../../contracts/v2/resolutions/contract.js';
+import {alternatives, apply, complete, partial} from './offers.js';
 
-const replay = (base:TagSet, edits:readonly TagEdit[]) => edits.reduce((v,e)=>stable.apply(v,e),base);
-const touches = (e:TagEdit) => [...e.add,...e.remove];
+const change = (add:string[], remove:string[]):TagEdit => ({kind:'TagsChanged',add,remove});
+const replay = (base:TagSet, edits:readonly TagEdit[]) => edits.reduce(stable.apply,base);
 
-// A compound edit links every operation on the same tags, in either direction.
-function groups(edits:readonly TagEdit[]) {
-  const byTag = new Map<string,number[]>();
-  edits.forEach((e,i)=>{
-    for (const t of touches(e)) {
-      if (!byTag.has(t)) byTag.set(t,[]);
-      byTag.get(t)!.push(i);
-    }
-  });
-  const used = new Set<number>(), result:number[][] = [];
-  for (let i=0;i<edits.length;i++) {
-    if (used.has(i)) continue;
-    const group = [i];
-    used.add(i);
-    for (const j of group) {
-      for (const tag of touches(edits[j]!)) {
-        for (const k of byTag.get(tag) ?? []) {
-          if (!used.has(k)) { used.add(k); group.push(k); }
-        }
-        byTag.delete(tag);
-      }
-    }
-    result.push(group);
+// Preserve the exact sequence, including repeated operations. Only the
+// temporary validation copy and stored values use canonical membership order.
+function interpret(current:TagSet, input:string|TagEdit, settings:Settings) {
+  if (typeof input === 'string') {
+    return {operations:[stable.interpret(current,input,settings)] as const};
   }
-  return result;
+  if (!input || input.kind !== 'TagsChanged' || Object.keys(input).length !== 3 ||
+      !Array.isArray(input.add) || !Array.isArray(input.remove)) {
+    throw new TypeError('Expected an ordered tag change.');
+  }
+  const sorted = (items:TagSet) => [...new Set(items)].sort();
+  stable.interpret(current,change(sorted(input.add),sorted(input.remove)),settings);
+  const operations = [
+    ...input.remove.map(t=>change([],[t])),
+    ...input.add.map(t=>change([t],[]))
+  ];
+  // Even an empty diff has a source input.
+  return {operations:[operations[0] ?? change([],[]),...operations.slice(1)] as const};
 }
 
-const tags: ResolutionType<string|TagEdit,TagSet,TagEdit,Settings> = {
-  ...stable,
+const tags: OrderedType<string|TagEdit,TagSet,TagEdit,Settings> = {
+  ...stable, interpret,
   merge(base,committed,proposed,settings) {
-    if (!proposed.length || !stable.validate(base,settings)) throw new TypeError('Invalid tag request.');
+    if (!Array.isArray(committed) || !Array.isArray(proposed) || !proposed.length ||
+        !stable.validate(base,settings)) throw new TypeError('Invalid tag request.');
     const head = replay(base,committed);
     if (!stable.validate(head,settings) || !stable.validate(replay(base,proposed),settings)) {
       throw new TypeError('Invalid tag history.');
     }
-    if (!committed.length) return complete(proposed);
-    const paused = settings.autoResolveConflicts === false;
-    const added = new Set(committed.flatMap(e=>e.add)), removed = new Set(committed.flatMap(e=>e.remove));
-    const independent = groups(proposed).filter(g=>g.every(i=>{
-      const e = proposed[i]!;
-      return !e.add.some(t=>removed.has(t)) && !e.remove.some(t=>added.has(t));
-    }));
-    const eligible = new Set(independent.flat());
-    const conflict = eligible.size !== proposed.length;
-    const fits = (ops:readonly TagEdit[])=>stable.validate(replay(head,ops),settings);
-    const allFit = fits(proposed);
-    if (!conflict && allFit && !paused) return complete(proposed);
-    const reason = paused ? 'Automatic reconciliation is off.' : conflict ?
-      'Some of the same tags were added and removed.' : 'The combined tags exceed the field limit.';
-    const choices: Resolution<TagEdit>[] = [];
-    if (allFit) choices.push(apply(proposed,'Apply all proposed tag changes'));
-    const offer = (indices:Set<number>,id:string,label:string) => {
-      const edits = proposed.filter((_,i)=>indices.has(i));
-      if (!edits.length || edits.length === proposed.length || !fits(edits)) return false;
-      const held = proposed.map((_,i)=>i).filter(i=>!indices.has(i));
-      choices.push(partial(id,label,edits,held,reason));
-      return true;
-    };
-    if (!settings.atomic && offer(eligible,'independent','Apply independent changes')) {
-      return alternatives(reason,paused ? null : 'independent',...choices);
+
+    // Track a tag from the author's base. A repeated add keeps its place.
+    // A cancelled add loses that place if the author adds the tag again.
+    const original = new Set(base);
+    const removals = new Set<string>(), additions = new Map<string,number>();
+    proposed.forEach((edit,i)=>{
+      if (edit.add.length + edit.remove.length > 1) throw new TypeError('Interpret compound inputs before merging.');
+      for (const t of edit.remove) {
+        if (original.has(t)) removals.add(t);
+        else additions.delete(t);
+      }
+      for (const t of edit.add) {
+        if (original.has(t)) removals.delete(t);
+        else if (!additions.has(t)) additions.set(t,i);
+      }
+    });
+
+    const current = new Set(head), accepted:TagEdit[] = [], held:number[] = [];
+    for (const tag of removals) {
+      if (current.delete(tag)) accepted.push(change([],[tag]));
     }
-    if (!settings.atomic && !allFit) {
-      // Disjoint groups have additive costs. Keep all non-growing groups
-      // together, then enumerate the maximal sets of competing groups.
-      // The offer helper replays in submission order, regardless of cost.
-      const common:number[] = [], competing:{indices:number[];cost:number}[] = [];
-      let free = (settings.maxTags ?? head.length) - head.length;
-      for (const group of independent) {
-        const members = new Set(group);
-        const changes = proposed.filter((_,i)=>members.has(i));
-        const cost = replay(head,changes).length - head.length;
-        if (cost <= 0) { common.push(...group); free -= cost; }
-        else competing.push({indices:group,cost});
-      }
-      // With larger groups first, every subtree that survives pruning has
-      // a maximal completion. Either all remaining groups fit and leave
-      // too little space for a skipped one, or the next group that cannot
-      // fit is itself no larger than any previously skipped group.
-      competing.sort((a,b)=>b.cost-a.cost);
-      const picks:number[] = [];
-      // At most two child visits per level per maximal alternative, including
-      // the extra one that triggers the offer cap. Fail closed on exhaustion.
-      let visits = 2*32*(competing.length+1);
-      function visit(i:number, room:number, remaining:number, skipped:number):boolean {
-        if (--visits < 0) return false;
-        // Even taking every remaining group would leave room for a skipped
-        // one. That subset is already covered by a more complete offer.
-        if (room-remaining >= skipped) return true;
-        const group = competing[i];
-        if (!group) {
-          const labels = picks.map(n=>touches(proposed[n]!)[0]).join(', ');
-          offer(new Set([...common,...picks]),'group-'+choices.length,
-            labels ? 'Apply tag changes for '+labels : 'Apply independent changes');
-          return choices.length <= 31; // reserve the last slot for Return
-        }
-        if (group.cost <= room) {
-          picks.push(...group.indices);
-          if (!visit(i+1,room-group.cost,remaining-group.cost,skipped)) return false;
-          picks.length -= group.indices.length;
-        }
-        return visit(i+1,room,remaining-group.cost,Math.min(skipped,group.cost));
-      }
-      if (!visit(0,free,competing.reduce((sum,g)=>sum+g.cost,0),Infinity)) {
-        return alternatives('Too many possible tag groups. Revise the proposal.',null);
+    for (const [tag,index] of additions) {
+      if (current.has(tag)) continue;
+      if (settings.maxTags !== undefined && current.size >= settings.maxTags) {
+        held.push(index);
+      } else {
+        current.add(tag);
+        accepted.push(change([tag],[]));
       }
     }
-    return alternatives(reason,paused || choices.length ? null : 'return',...choices);
+    const paused = committed.length > 0 && settings.autoResolveConflicts === false;
+    if (!held.length) {
+      if (!paused || !accepted.length) return complete(accepted);
+      return alternatives('Automatic reconciliation is off.',null,apply(accepted,'Apply the tag changes'));
+    }
+    const count = held.length;
+    const reason = 'Tag limit of ' + settings.maxTags + ' reached. Remove ' + count +
+      (count === 1 ? ' tag' : ' tags') + ' or request fewer additions.';
+    if (settings.atomic || !accepted.length) {
+      return alternatives((settings.atomic ? 'Keep tags together is on. ' : '') + reason,paused ? null : 'return');
+    }
+    const split = partial('in-order','Apply what fits in submission order',accepted,held,reason);
+    if (paused) return alternatives('Automatic reconciliation is off. ' + reason,null,split);
+    return {selectedId:split.id,resolutions:[split]};
   }
 };
 export default tags;

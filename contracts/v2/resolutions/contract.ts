@@ -3,6 +3,8 @@ import type { DataType, NonEmpty } from '../contract.js';
 // Draft declaration in the signed package.json. The six operations and API
 // version are unchanged. Omission denotes the original API 2 result format.
 export const mergeFormat = 'pims.resolutions.v1';
+// An additional opt-in. Do not infer this from the shape of an edit.
+export const interpretFormat = 'pims.operations.v1';
 export type Resolution<E> = { readonly id: string; readonly label: string } & (
   | { readonly kind: 'Apply'; readonly effectiveEdits: readonly E[] }
   | { readonly kind: 'Partial'; readonly effectiveEdits: NonEmpty<E>;
@@ -15,4 +17,8 @@ export type MergeResult<E> = { readonly resolutions: NonEmpty<Resolution<E>> } &
 );
 export type ResolutionType<I,V,E,S extends object> = Omit<DataType<I,V,E,S>, 'merge'> & {
   merge(base: V, committed: readonly E[], proposed: NonEmpty<E>, settings: S): MergeResult<E>;
+};
+
+export type OrderedType<I,V,E,S extends object> = Omit<ResolutionType<I,V,E,S>, 'interpret'> & {
+  interpret(current: V, input: I, settings: S): { readonly operations: NonEmpty<E> };
 };

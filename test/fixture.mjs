@@ -25,6 +25,7 @@ async function bundleFor(dir, type, format) {
   const version = format && ['duration','tag-set'].includes(type) ? '2.0.0' : '0.0.0';
   const metadata = { name: '@fixture/'+type, type: 'module', exports: './index.js', version };
   if (format) metadata.pimsMerge = format;
+  if (format && type === 'tag-set') metadata.pimsInterpret = 'pims.operations.v1';
   tar.entry({ name: 'package/package.json' }, JSON.stringify(metadata));
   const staged = resolve('dist',format ? 'resolutions' : 'api2',type);
   for (const name of readdirSync(staged)) tar.entry({ name: 'package/' + name }, readFileSync(join(staged, name)));
