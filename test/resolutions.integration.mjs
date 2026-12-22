@@ -8,6 +8,7 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { fixture,isolatedStore,request,session } from './fixture.mjs';
 import { mergeFormat } from '../dist/contracts/v2/resolutions/contract.js';
+import directString from '../dist/resolutions/string/index.js';
 
 const proposal = (baseVersion,...inputs)=>({proposalId:randomUUID(),revision:1,baseVersion,inputs});
 const append = text=>({kind:'append',text});
@@ -51,6 +52,52 @@ test('REVIEW-08/09 real resolution lists through signed fixtures, owner policies
       if (size===n) assert.deepEqual(choices.find(o=>o.unresolvedIndices.length===n).effectiveEdits,[group('other',n)]);
     }
   });
+  const clusters={useGraphemeClusters:true,autoResolveConflicts:true};
+  const change=(start,end,text)=>({kind:'replace',start,end,text});
+  const remove=(start,end)=>({kind:'delete',start,end});
+  const run=(op,...args)=>types.run(pins.string,op,...args);
+  await t.test('STRING-06 TYPE-03 signed guest and direct module agree without platform segmentation',async()=>{
+    const second=await reopen();
+    for(const emoji of ['👩‍💻','e\u0301','🇳🇬','👋🏿','\r\n','क्‍ष']){
+      const s='A'+emoji+'B';
+      const inside=remove(1,2),whole=remove(1,1+[...emoji].length);
+      assert.throws(()=>run('interpret',s,inside,clusters));
+      assert.deepEqual(run('interpret',s,inside,{useGraphemeClusters:false}),inside);
+      assert.deepEqual(run('interpret',s,whole,clusters),whole);
+      const args=[s,[{kind:'prepend',text:'Hi '}],[whole],clusters];
+      const plan=directString.merge(...args);
+      assert.deepEqual(run('merge',...args),plan);
+      assert.deepEqual(second.run(pins.string,'merge',...args),plan);
+      assert.equal(plan.resolutions[0].effectiveEdits.reduce((v,e)=>run('apply',v,e),'Hi '+s),'Hi AB');
+    }
+    for(const [s,log,edit] of [['Cafe',[append('\u0301')],remove(3,4)],
+      ['👩💻',[{kind:'insert',at:1,text:'\u200d'}],remove(1,2)]]){
+      const args=[s,log,[edit],clusters];
+      assert.deepEqual(run('merge',...args),directString.merge(...args));
+      assert.equal(run('merge',...args).selectedId,'return');
+    }
+  });
+  await t.test('STRING-06 TYPE-03 a full-size grapheme field accepts a long ordered batch within the guest budget',()=>{
+    const full='😀'.repeat(65536);
+    const edits=Array.from({length:64},(_,i)=>change(60000+i*2,60001+i*2,'y'));
+    const plan=run('merge',full,[change(0,1,'x')],edits,clusters);
+    assert.equal(plan.selectedId,'apply');
+    assert.deepEqual(plan.resolutions[0].effectiveEdits,edits);
+    const flags='🇳🇬'.repeat(32768);
+    const pairs=Array.from({length:64},(_,i)=>change(60000-i*2,60002-i*2,'xy'));
+    const committed=change(65534,65536,'🇺🇸');
+    const reverse=run('merge',flags,[committed],pairs,clusters);
+    assert.equal(reverse.selectedId,'apply');
+    assert.deepEqual(reverse,directString.merge(flags,[committed],pairs,clusters));
+    // Effective ranges can be emitted in spatial order. The original
+    // descending proposal and the independently expected value must survive.
+    assert.equal(pairs[0].start,60000);
+    const head=directString.apply(flags,committed);
+    const replay=reverse.resolutions[0].effectiveEdits.reduce((v,e)=>directString.apply(v,e),head);
+    assert.equal(replay,'🇳🇬'.repeat(29937)+'xy'.repeat(64)+'🇳🇬'.repeat(2766)+'🇺🇸');
+    const shifted=run('merge',flags,[remove(0,2)],[remove(2,4)],clusters);
+    assert.deepEqual(shifted.resolutions[0].effectiveEdits,[remove(0,2)]);
+  });
   const start=await isolatedStore(t), workspace=randomUUID();
   const {app}=await start(workspace,'owner',types);
   const owner=await session(app,'owner'), reader=await session(app,'reader');
@@ -77,6 +124,11 @@ test('REVIEW-08/09 real resolution lists through signed fixtures, owner policies
   const split=await field('Split','string',all,text,'ab');
   const overlap=await field('Amount','string',{automatic:['Partial','Return']},{autoResolveConflicts:true},'Pay Alex $100');
   const pairs=await field('Pairs','tag-set',all,{maxTags:3},[]);
+  const name=await field('Name','string',all,clusters,'Sam');
+  const gap=await field('Gap','string','automatic',clusters,'Sam');
+  const shifted=await field('Shift','string',all,clusters,'Sam');
+  const joined=await field('Joined','string',all,clusters,'A👩‍💻B');
+  const accent=await field('Accent','string',all,clusters,'Cafe');
   const row=await call('POST','/rows',{values},201);
   const path=id=>'/rows/'+row.id+'/cells/'+id;
   const read=(id,token)=>call('GET',path(id),undefined,200,token);
@@ -99,6 +151,54 @@ test('REVIEW-08/09 real resolution lists through signed fixtures, owner policies
       await submit(auto,proposal(1,append('!')),400);
     } finally {types.run=run}
     assert.deepEqual(await snapshot(),before);
+  });
+
+  await t.test('STRING-05 REVIEW-08/09 preserve a vanished target, retain exact work and honor a withheld Return',async()=>{
+    const inner=change(1,2,'i');
+    await submit(name,proposal(1,change(0,3,'Alex')));
+    const p=proposal(1,inner);
+    const returned=await submit(name,p);
+    assert.equal(returned.decision.outcome,'return');
+    assert.match(returned.decision.reason,/replaced/);
+    assert.deepEqual(returned.submission.edits,[inner]);
+    assert.deepEqual(await submit(name,p),returned);
+    assert.equal((await read(name)).version,2);
+    assert.equal((await read(name)).state.value,'Alex');
+    await submit(name,proposal(2,append('!')));
+    const third=await submit(name,proposal(1,inner));
+    assert.equal(third.decision.outcome,'return');
+    assert.equal((await read(name)).state.value,'Alex!');
+    await submit(gap,proposal(1,remove(0,3),{kind:'insert',at:0,text:'Alex'}));
+    const stale=proposal(1,inner),waiting=await submit(gap,stale);
+    assert.equal(waiting.decision,null);
+    assert.equal(waiting.preview.selectedId,'return');
+    const alt=waiting.preview.resolutions.find(o=>o.kind==='Apply');
+    assert.equal(alt.candidate.value,'Alexi');
+    const before=await snapshot();
+    await decide(gap,stale,2,'choose',{choiceId:alt.id},403,reader);
+    await decide(gap,stale,1,'choose',{choiceId:alt.id},409);
+    assert.deepEqual(await snapshot(),before);
+    await decide(gap,stale,2,'choose',{choiceId:alt.id});
+    assert.equal((await read(gap)).state.value,'Alexi');
+    await submit(shifted,proposal(1,{kind:'insert',at:1,text:'-'},{kind:'prepend',text:'Dear '},append('!')));
+    await submit(shifted,proposal(1,inner));
+    assert.equal((await read(shifted)).state.value,'Dear S-im!');
+  });
+  await t.test('STRING-06 reject invalid settings and interior positions without a write, retain newly attached marks',async()=>{
+    const before=await snapshot();
+    await call('POST','/fields',{name:'Bad unit',binding:{pin:pins.string,required:false,
+      settings:{useGraphemeClusters:'yes'},approval:'automatic'}},400);
+    await submit(joined,proposal(1,remove(1,2)),400);
+    await submit(joined,proposal(1,append('!'),remove(1,3)),400);
+    assert.deepEqual(await snapshot(),before);
+    await submit(joined,proposal(1,remove(1,4)));
+    assert.equal((await read(joined)).state.value,'AB');
+    await submit(accent,proposal(1,append('\u0301')));
+    const receipt=await submit(accent,proposal(1,remove(3,4)));
+    assert.equal(receipt.decision.outcome,'return');
+    assert.match(receipt.decision.reason,/grapheme/);
+    assert.equal((await read(accent)).version,2);
+    assert.equal((await read(accent)).state.value,'Cafe\u0301');
   });
 
   await t.test('Duration null selection never defaults to the first offered option',async()=>{
