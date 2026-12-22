@@ -37,20 +37,21 @@ test('REVIEW-08/09 real resolution lists through signed fixtures, owner policies
     assert.ok(editable.every(p=>p.mergeFormat===mergeFormat));
     assert.deepEqual(editableReleases(catalog.map(p=>({...p,digest:'sha256:'+'0'.repeat(64)})),registered),[]);
   });
-  await t.test('TYPE-04 bounded TagSet search finishes inside the guest budget even with a large final group',()=>{
-    const group=(prefix,n)=>({kind:'TagsChanged',add:Array.from({length:n},(_,i)=>prefix+i).sort(),remove:[]});
-    const n=24;
-    const singles=Array.from({length:n},(_,i)=>group('tag'+i+'-',1));
-    const run=extra=>types.run(pins['tag-set'],'merge',[],[group('work',n+1)],
-      [...singles,group('other',extra)],{maxTags:2*n+1});
-    for (const size of [n+1,n]) {
-      const {resolutions,selectedId}=run(size);
-      assert.equal(selectedId,null);
-      const choices=resolutions.filter(o=>o.kind==='Partial');
-      assert.equal(choices.length,size===n ? 2 : 1);
-      assert.deepEqual(choices.find(o=>o.unresolvedIndices.length===1).effectiveEdits,singles);
-      if (size===n) assert.deepEqual(choices.find(o=>o.unresolvedIndices.length===n).effectiveEdits,[group('other',n)]);
-    }
+  const batch=(add,remove=[])=>({kind:'TagsChanged',add,remove});
+  const one=t=>batch([t]);
+  await t.test('TAGSET-03 TYPE-06 only marked TagSet expands, including a large ordered input in the guest',()=>{
+    assert.deepEqual(types.receipt.packages.filter(p=>p.interpretFormat).map(p=>[p.name,p.interpretFormat]),
+      [['tag-set','pims.operations.v1']]);
+    const run=(op,...args)=>types.run(pins['tag-set'],op,...args);
+    const raw=Array.from({length:64},(_,i)=>String(63-i));
+    const {operations}=run('interpret',[],batch(raw),{maxTags:64});
+    assert.deepEqual(operations,raw.map(one));
+    const head=raw.slice(0,32).map(t=>one('work'+t));
+    const {resolutions,selectedId}=run('merge',[],head,operations,{maxTags:64});
+    assert.equal(resolutions.length,1);
+    assert.equal(resolutions[0].id,selectedId);
+    assert.deepEqual(resolutions[0].effectiveEdits,operations.slice(0,32));
+    assert.deepEqual(resolutions[0].unresolvedIndices,raw.slice(32).map((_,i)=>32+i));
   });
   const clusters={useGraphemeClusters:true,autoResolveConflicts:true};
   const change=(start,end,text)=>({kind:'replace',start,end,text});
@@ -123,7 +124,10 @@ test('REVIEW-08/09 real resolution lists through signed fixtures, owner policies
   const waiting=await field('Only one offer','string',all,{maxLength:3},'ab');
   const split=await field('Split','string',all,text,'ab');
   const overlap=await field('Amount','string',{automatic:['Partial','Return']},{autoResolveConflicts:true},'Pay Alex $100');
-  const pairs=await field('Pairs','tag-set',all,{maxTags:3},[]);
+  const pairs=await field('Pairs','tag-set','automatic',{maxTags:3},[]);
+  const pausedTags=await field('Paused tags','tag-set',all,{maxTags:3,autoResolveConflicts:false},[]);
+  const atomicTags=await field('Together','tag-set',all,{maxTags:2,atomic:true},['old']);
+  const mixed=await field('Full return','tag-set',all,{maxTags:2},['bug']);
   const name=await field('Name','string',all,clusters,'Sam');
   const gap=await field('Gap','string','automatic',clusters,'Sam');
   const shifted=await field('Shift','string',all,clusters,'Sam');
@@ -224,22 +228,53 @@ test('REVIEW-08/09 real resolution lists through signed fixtures, owner policies
     assert.equal((await read(time)).state.value.seconds,1500);
   });
 
-  await t.test('TagSet two partials with distinct remainders require a choice, while safe changes can run',async()=>{
-    await submit(tags,proposal(1,'work'));
-    const p=proposal(1,'bug','urgent');
-    const r=await submit(tags,p);
-    assert.equal(r.preview.selectedId,null);
-    assert.equal(r.preview.resolutions.filter(o=>o.kind==='Partial').length,2);
-    const choice=r.preview.resolutions.find(o=>o.candidate?.value.includes('urgent'));
-    const chosen=await decide(tags,p,2,'choose',{choiceId:choice.id});
-    assert.equal(chosen.decision.outcome,'partial');
-    assert.deepEqual(chosen.decision.unresolvedIndices,[0]);
-    assert.deepEqual((await read(tags)).state.value,['urgent','work']);
-    await submit(safe,proposal(1,{kind:'TagsChanged',add:[],remove:['bug']}));
-    const autoSplit=await submit(safe,proposal(1,'bug','urgent'));
-    assert.equal(autoSplit.decision.outcome,'partial');
-    assert.deepEqual(autoSplit.decision.unresolvedIndices,[0]);
+  await t.test('TAGSET-01 neutral changes satisfy without revival or outstanding edits, preserving history',async()=>{
+    await submit(safe,proposal(1,batch([],['bug'])));
+    const neutral=await submit(safe,proposal(1,batch([],['bug']),'bug'));
+    assert.equal(neutral.decision.outcome,'applied');
+    assert.equal(neutral.decision.version,3);
+    assert.deepEqual((await read(safe)).state.value,[]);
+    const result=await submit(safe,proposal(1,'bug','urgent'));
+    assert.equal(result.decision.outcome,'applied');
+    assert.equal(result.decision.unresolvedIndices,undefined);
     assert.deepEqual((await read(safe)).state.value,['urgent']);
+    assert.deepEqual(result.submission.edits,[one('bug'),one('urgent')]);
+  });
+
+  await t.test('TAGSET-02/03 TYPE-06 invalid standalone and malformed batches leave all state unchanged',async()=>{
+    const before=await snapshot();
+    await submit(tags,proposal(1,batch(['z','a','b'])),400);
+    await submit(tags,proposal(1,batch(['z','a'],['z'])),400);
+    const run=types.run;
+    try {
+      for (const invalid of [[],{operations:[]},{operations:[one('bug')],hidden:true},{operations:[one('bug'),{}]}]) {
+        types.run=(pin,op,...args)=>op==='interpret'?invalid:run(pin,op,...args);
+        await submit(tags,proposal(1,'bug'),400);
+      }
+    } finally { types.run=run; }
+    assert.deepEqual(await snapshot(),before);
+  });
+
+  await t.test('TAGSET-02/03 a single partial retains raw order, exact remainder and explicit revision',async()=>{
+    await submit(tags,proposal(1,'work'));
+    const p=proposal(1,batch(['z','a']));
+    const r=await submit(tags,p);
+    assert.equal(r.decision.outcome,'partial');
+    assert.deepEqual(r.decision.unresolvedIndices,[1]);
+    assert.match(r.decision.reason,/remove/i);
+    assert.deepEqual(r.submission.request,p);
+    assert.deepEqual(r.submission.edits,[one('z'),one('a')]);
+    assert.deepEqual(r.submission.inputIndices,[0,0]);
+    assert.deepEqual(await submit(tags,p),r);
+    assert.deepEqual((await read(tags)).state.value,['work','z']);
+    const next={...p,revision:2,baseVersion:3,inputs:[batch([],['work']),r.submission.edits[1]]};
+    const done=await submit(tags,next);
+    assert.equal(done.decision.outcome,'applied');
+    assert.deepEqual(done.submission.inputIndices,[0,1]);
+    const cell=await read(tags);
+    assert.deepEqual(cell.state.value,['a','z']);
+    assert.deepEqual(cell.proposals.find(x=>x.proposalId===p.proposalId && x.revision===1).submission,r.submission);
+    assert.deepEqual(await submit(tags,p),r);
   });
 
   await t.test('A blocked Apply with both Partial and Return available waits for an exact reviewer choice',async()=>{
@@ -262,24 +297,70 @@ test('REVIEW-08/09 real resolution lists through signed fixtures, owner policies
     assert.equal((await read(overlap)).state.value,'Please Pay Alex $200 by Friday');
   });
 
-  await t.test('TagSet capacity offers each maximal pair and returns exactly the unchosen addition',async()=>{
+  await t.test('TAGSET-02 REVIEW-09 selected Partial waits when blocked, stale and denied choices cannot write',async()=>{
     await submit(pairs,proposal(1,'work'));
-    const p=proposal(1,'bug','docs','urgent');
-    const {preview,decision}=await submit(pairs,p);
-    assert.equal(preview.selectedId,null);
+    const p=proposal(1,batch(['bug','docs']),'urgent');
+    const {preview,decision,submission}=await submit(pairs,p);
+    assert.deepEqual(submission.inputIndices,[0,0,1]);
     assert.equal(decision,null);
-    const choices=preview.resolutions.filter(o=>o.kind==='Partial');
-    assert.equal(choices.length,3);
-    const choice=choices.find(o=>o.unresolvedIndices[0]===1);
+    assert.equal(preview.resolutions.length,1);
+    const [choice]=preview.resolutions;
+    assert.equal(choice.id,preview.selectedId);
+    assert.deepEqual(choice.unresolvedIndices,[2]);
+    const before=await snapshot();
+    await decide(pairs,p,1,'choose',{choiceId:choice.id},409);
+    await decide(pairs,p,2,'choose',{choiceId:choice.id},403,reader);
+    await decide(pairs,p,2,'choose',{choiceId:'unoffered'},400);
+    assert.deepEqual(await snapshot(),before);
     const receipt=await decide(pairs,p,2,'choose',{choiceId:choice.id});
-    assert.deepEqual(receipt.decision.unresolvedIndices,[1]);
-    assert.equal(receipt.submission.request.inputs[1],'docs');
-    assert.deepEqual((await read(pairs)).state.value,['bug','urgent','work']);
+    assert.deepEqual(receipt.decision.unresolvedIndices,[2]);
+    assert.deepEqual(receipt.submission.edits[2],one('urgent'));
+    assert.deepEqual((await read(pairs)).state.value,['bug','docs','work']);
+  });
+
+  await t.test('TAGSET-01 REVIEW-08 full Return keeps raw history without a neutral retry reviving a tag',async()=>{
+    await submit(mixed,proposal(1,batch(['work','home'],['bug'])));
+    const p=proposal(1,batch(['bug','urgent']));
+    const result=await submit(mixed,p);
+    assert.equal(result.decision.outcome,'return');
+    assert.deepEqual(result.submission.request,p);
+    assert.deepEqual(result.submission.edits,[one('bug'),one('urgent')]);
+    assert.deepEqual(result.submission.returnDraft,[one('urgent')]);
+    assert.deepEqual(await submit(mixed,p),result);
+    const cell=await read(mixed);
+    assert.equal(cell.version,2);
+    assert.deepEqual(cell.proposals.find(x=>x.proposalId===p.proposalId).submission,result.submission);
+    await submit(mixed,{...p,revision:2,baseVersion:2,inputs:[batch([],['home']),...result.submission.returnDraft]});
+    assert.deepEqual((await read(mixed)).state.value,['urgent','work']);
+  });
+
+  await t.test('TAGSET-02 disabled reconciliation and all-or-none preserve review and no-bump Return',async()=>{
+    await submit(pausedTags,proposal(1,'work'));
+    const p=proposal(1,'bug');
+    const waiting=await submit(pausedTags,p);
+    assert.equal(waiting.preview.selectedId,null);
+    assert.equal(waiting.decision,null);
+    assert.deepEqual(waiting.preview.resolutions.map(o=>o.kind).sort(),['Apply','Return']);
+    await decide(pausedTags,p,2,'choose',{choiceId:'apply'});
+    await submit(atomicTags,proposal(1,'work'));
+    const returned=await submit(atomicTags,proposal(1,batch([],['old']),batch(['bug','urgent'])));
+    assert.equal(returned.decision.outcome,'return');
+    assert.deepEqual(returned.submission.inputIndices,[0,1,1]);
+    const kept=await read(atomicTags);
+    assert.equal(kept.version,2);
+    assert.deepEqual(kept.state.value,['old','work']);
   });
 
   await t.test('Return changes only the private cursor and receipt, exact retry is idempotent, revision is explicit',async()=>{
     await submit(auto,proposal(1,append('!')));
-    const old=await read(auto), cursor=(await call('GET','/changes')).nextCursor;
+    const old=await read(auto);
+    let cursor='0';
+    for (;;) {
+      const page=await call('GET','/changes?after='+cursor);
+      if (!page.changes.length) break;
+      assert.notEqual(page.nextCursor,cursor);
+      cursor=page.nextCursor;
+    }
     const p=proposal(1,append('?')), receipt=await submit(auto,p);
     assert.equal(receipt.decision.outcome,'return');
     assert.equal(receipt.decision.resolutionId,'return');
@@ -356,8 +437,19 @@ test('REVIEW-08/09 real resolution lists through signed fixtures, owner policies
       await save(corrupt,400);
       assert.deepEqual(await readCopy(),empty);
     }
+    for (const alter of [s=>delete s.inputIndices,s=>s.inputIndices=[0,1],s=>s.edits.reverse(),
+        s=>s.request.inputs[0].add.reverse()]) {
+      const corrupt=structuredClone(copy);
+      const cell=corrupt.tables[0].rows[0].histories.find(h=>h.fieldId===tags);
+      alter(cell.proposals.find(p=>p.decision?.outcome==='partial').submission);
+      await save(corrupt,400);
+      assert.deepEqual(await readCopy(),empty);
+    }
     await save(copy,201);
     assert.deepEqual(await readCopy(),copy);
     assert.deepEqual((await request(dest.app,'GET',root+'/grants',account)).grants,[]);
+    const restored=await request(dest.app,'GET',root+path(mixed),account);
+    const returned=restored.proposals.find(x=>x.decision?.outcome==='return');
+    assert.deepEqual(returned.submission.returnDraft,[one('urgent')]);
   });
 });

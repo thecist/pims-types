@@ -27,56 +27,14 @@ test('REVIEW-09 Duration leaves a multiplied head and an adjustment for explicit
   assert.equal(duration.merge(base,proposal,proposal,{autoResolveConflicts:false}).selectedId,null);
 });
 
-test('REVIEW-08/09 TagSet offers two independent splits and a return when one slot remains',()=>{
-  const input=[add('bug'),add('urgent')] as const;
-  const settings={maxTags:2};
-  const plan=tags.merge([],[add('work')],input,settings);
-  assert.equal(plan.selectedId,null);
-  const req={base:[] as string[],committedEdits:[add('work')],proposedEdits:input,settings};
-  const checked=checkResolutionTransition(tags,req,['work'],plan);
-  assert.deepEqual(checked.options.sort((x,y)=>x.id.localeCompare(y.id)).map(o=>[o.value,o.remaining]),[
-    [['bug','work'],[add('urgent')]],[['urgent','work'],[add('bug')]],[['work'],input]
-  ]);
-  for (const p of [tags.merge([],[add('work')],input,{...settings,atomic:true}),
-    tags.merge([],[add('work')],[{kind:'TagsChanged',add:['bug','urgent'],remove:[]}],settings)]) {
-    assert.deepEqual(p.resolutions.map(o=>o.kind),['Return']);
-  }
-  const partial=tags.merge(['bug'],[remove('bug')],input,{});
-  const selected=partial.resolutions.find(o=>o.id===partial.selectedId);
-  assert.equal(selected?.kind,'Partial');
-  assert.deepEqual(selected.unresolvedIndices,[0]);
-  assert.deepEqual(selected.effectiveEdits,[add('urgent')]);
-  const bound=tags.merge(['bug'],[remove('bug')],[{kind:'TagsChanged',add:['bug','urgent'],remove:[]},remove('urgent')],{});
-  assert.ok(bound.resolutions.every(o=>o.kind!=='Partial'));
-});
-
-test('REVIEW-08 independent removals free a slot in each offered TagSet split',()=>{
+test('TAGSET-02 REVIEW-08/09 one ordered partial keeps committed tags and uses space freed by a removal',()=>{
   const proposed=[remove('a'),add('bug'),add('urgent')] as const;
   const req={base:['a'],committedEdits:[add('work')],proposedEdits:proposed,settings:{maxTags:2}};
   const plan=tags.merge(req.base,req.committedEdits,proposed,req.settings);
-  assert.equal(plan.selectedId,null);
-  const {options}=checkResolutionTransition(tags,req,['a','work'],plan);
-  assert.deepEqual(options.filter(o=>o.id!=='return').map(o=>[o.value,o.remaining]),[
-    [['bug','work'],[add('urgent')]],[['urgent','work'],[add('bug')]]
-  ]);
-});
-
-test('REVIEW-08/09 fill available slots without selecting a priority or offering truncated alternatives',()=>{
-  const input=[add('bug'),add('urgent'),add('docs')] as const;
-  const plan=tags.merge([],[add('work')],input,{maxTags:3});
-  assert.equal(plan.selectedId,null);
-  const parts=plan.resolutions.filter(o=>o.kind==='Partial');
-  assert.deepEqual(parts.map(o=>o.unresolvedIndices).sort(),[[0],[1],[2]]);
-  for (const p of parts) {
-    assert.deepEqual(p.effectiveEdits,input.filter((_,i)=>!p.unresolvedIndices.includes(i)));
-  }
-  const compound:TagEdit={kind:'TagsChanged',add:['a','b'],remove:[]};
-  const unequal=tags.merge([],[add('work'),add('home')],[compound,add('c'),add('d')],{maxTags:4});
-  assert.deepEqual(unequal.resolutions.filter(o=>o.kind==='Partial').map(o=>o.unresolvedIndices).sort(),[[0],[1,2]]);
-  const many=[add('x'),...Array.from({length:63},(_,i)=>add(String(i)))] as const;
-  const capped=tags.merge([],[add('work')],many,{maxTags:64});
-  assert.deepEqual(capped.resolutions.map(o=>o.kind),['Return']);
-  assert.equal(capped.selectedId,null);
+  const {selected,options}=checkResolutionTransition(tags,req,['a','work'],plan);
+  assert.equal(selected?.kind,'Partial');
+  assert.deepEqual(options.map(o=>[o.value,o.remaining]),[[['bug','work'],[add('urgent')]]]);
+  assert.deepEqual(tags.merge(req.base,[],proposed,req.settings).resolutions[0].kind,'Apply');
 });
 
 test('TYPE-04 resolution preferences cannot mask malformed settings',()=>{

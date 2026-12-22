@@ -1,6 +1,6 @@
 # Resolution lists · API 2 draft
 
-This experiment replaces the result of one operation, `merge`. A fixture opts in with `"pimsMerge":"pims.resolutions.v1"` in its signed package.json. The six operations, configured schemas, isolated runtime and [ordered request](../README.md) stay the same. The [original result format](../merge-result.schema.json) remains authoritative for unmarked releases and their historical decisions. Never infer a format from the package name, version number or shape of a response. Old hosts require an update before using these draft packages.
+A signed package opts into the new `merge` result with `"pimsMerge":"pims.resolutions.v1"` in its archived package.json. The six operations, configured schemas, isolated runtime and [ordered merge request](../README.md) stay the same. An optional second declaration supports more than one interpreted edit per input. The [original format](../merge-result.schema.json) remains authoritative for unmarked releases and their historical decisions. Never infer either declaration from a package name, version number or response shape. Use a compatible host with these draft packages.
 
 [TypeScript](contract.ts) · [Draft 2020-12 schema](result.schema.json) · [Replay checks](check.ts)
 
@@ -9,16 +9,13 @@ This experiment replaces the result of one operation, `merge`. A fixture opts in
 ```json
 {
   "resolutions": [
-    {"id":"back","kind":"Return","label":"Return both tags","reason":"Only one slot remains."},
-    {"id":"bug","kind":"Partial","label":"Add bug","effectiveEdits":[{"kind":"TagsChanged","add":["bug"],"remove":[]}],"unresolvedIndices":[1],"reason":"Urgent still needs a slot."},
-    {"id":"urgent","kind":"Partial","label":"Add urgent","effectiveEdits":[{"kind":"TagsChanged","add":["urgent"],"remove":[]}],"unresolvedIndices":[0],"reason":"Bug still needs a slot."}
+    {"id":"in-order","kind":"Partial","label":"Apply what fits in submission order","effectiveEdits":[{"kind":"TagsChanged","add":["bug"],"remove":[]}],"unresolvedIndices":[1],"reason":"Tag limit of 2 reached. Remove 1 tag or request fewer additions."}
   ],
-  "selectedId": null,
-  "reason": "Choose a tag for the remaining slot."
+  "selectedId": "in-order"
 }
 ```
 
-Here the incoming operations add bug and urgent separately. The head already contains work and the configured limit is two. Reversing the array changes presentation only. A type could instead select `"urgent"` if its rules supported that choice.
+Here the author adds bug then urgent. The current value already contains work and the configured limit is two. The ordered TagSet selects one Partial. Other types may offer multiple alternatives of the same kind. Reversing an offer list changes presentation only.
 
 Every offer has an opaque unique ID and a nonblank label. This draft requires 1–32 offers, each ID at most 160 code points. Even a type with no acceptable change can offer a full Return for review. Require a selected ID present in the list, or an explicit null with a reason. Null derives NeedsReview even with just one offer. Never nest offers, infer a selection, or execute a different ID when the preferred one cannot proceed.
 
@@ -28,15 +25,23 @@ Every offer has an opaque unique ID and a nonblank label. This draft requires 1�
 | Partial | Commit a safe independent portion. Preserve unresolved original intent for revision. | Nonempty effective edits, reason and strictly increasing zero-based unresolved indices forming a nonempty proper subset |
 | Return | Send the entire proposal back, retaining its identity, original context and operations. Leave the cell and version unchanged. | Reason only, with no effective edits or indices |
 
-Keep operations whole in this revision. The type must establish independence even when later edits depend on earlier ones. The original base, interpreted operations, input order and indices allow the author to inspect what remains. A snapshot diff cannot recover that intent. Never automatically resubmit. A future extension for splitting operations would need explicit remainder semantics.
+Keep interpreted operations whole. The type must establish independence even when later edits depend on earlier ones. Preserve the original base, input order and interpreted edits. A snapshot diff cannot recover the author's intent. Never automatically resubmit.
+
+## Ordered interpretation
+
+A resolution-list package may also declare `"pimsInterpret":"pims.operations.v1"`. For that pin alone, every call to `interpret` returns one closed object `{"operations":[...]}` containing at least one edit. Other packages still return exactly one edit, even if that edit is an array or has an operations property. Reject unknown formats and an operations declaration without the resolution-list marker.
+
+Process each input on the value produced by the preceding input. Replay its operations in order and validate the result before moving on. Keep the exact input sequence, the flattened edits and one zero-based source index per edit. For inputs consisting of an ordered add of z and a, then a separate addition of b, the mapping is `[0,0,1]`. A Partial with `unresolvedIndices:[1,2]` returns the interpreted additions of a and b. An oversized standalone draft is invalid before reconciliation.
+
+A full Return retains every original operation. For this opt-in, the package's selected Apply on the author's base with no intervening edits can supply a separate retry draft. Verify that its effective edits reproduce the submitted value. No selection, an invalid result or any other outcome leaves the original receipt available without this hint. A renderer that understands the pin may use the hint to start a private revision. Reinterpret and validate that revision on submission.
 
 ## Behaviors to try in the local adapters
 
 - [Duration](../../../experiments/resolutions/duration.ts) continues to combine independent adjustments. Start at 10 minutes, double it and submit a delayed +5 minutes. The order matters. The type leaves the choice open between a Return at 20 and applying the adjustment at 25.
-- [TagSet](../../../experiments/resolutions/tag-set.ts) keeps overlapping tag operations together, including compound edits. With three separate additions competing for two slots, it offers the three pairs and a Return. A shared removal can free space in each option. No ordering implies priority. If more than 31 partial choices would be needed, the draft offers only a Return with an explanation and waits for review. Atomic mode prevents splitting.
+- [TagSet](../../../experiments/resolutions/tag-set.ts) opts into ordered interpretation. A bare input string means one tag, including any commas. An input such as `{"kind":"TagsChanged","add":["z","a"],"remove":["old"]}` becomes a removal and two ordered additions. A redundant add, a cancelled add or a remove and re-add of an original tag leaves membership unchanged. A duplicate add retains its place. Cancelling then re-adding a new tag gives it a fresh place. Preserve other committed tags, remove first, then fill free slots in submission order. Stored membership stays sorted. An overflow selects one Partial if a change fits, or a full Return if nothing fits or the whole proposal is atomic. Disabling reconciliation leaves concurrent decisions to a reviewer. A neutral Apply may have zero effective edits.
 - [String](../../../experiments/resolutions/string.md) keeps ordered Unicode edits and enforces the field’s editing unit. An ordinary conflict can favor incoming text. A delayed replacement strictly inside a removed selection can instead go back to its author with an explanation. A reviewer can also accept an independent final append or prepend while returning a disputed fixed-width replacement. Owner approval remains separate.
 
-The adapters demonstrate choices within the draft. They do not modify the signed Duration and TagSet builds. The [redesign checks](../../../test/redesign.test.ts) exercise these cases. [Integration tests](../../../test/resolutions.integration.mjs) cover pending approvals and the persisted result.
+The adapters demonstrate choices within the draft. They do not modify the signed Duration and TagSet builds. The [redesign checks](../../../test/redesign.test.ts) and [ordered membership tests](../../../test/tagset-ordered.test.ts) exercise these cases. [Integration tests](../../../test/resolutions.integration.mjs) cover pending approvals and the persisted result.
 
 ## Execution and review
 
