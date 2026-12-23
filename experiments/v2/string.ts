@@ -182,6 +182,22 @@ function effective(head: Base, changes: Change[]): Edit[] {
   return edits;
 }
 
+// Internal to the String implementations. The caller has already validated
+// both full branches. After omitting displaced work a subset need not fit
+// the old document on its own. Only its result on the real head is stored.
+export function projectOntoHead(base:string, committed:readonly Edit[], settings:Settings) {
+  const source=indexBase(base);
+  const current=render(source,project(source.length,committed),0,source.length);
+  if (!validate(current,settings)) throw new RangeError('Invalid String history.');
+  const head=indexBase(current);
+  return (edits:readonly Edit[])=>{
+    const incoming=project(source.length,edits);
+    const {changes}=transform(source.length,committed,incoming,true);
+    if (!validate(render(head,changes,0,head.length),settings)) return;
+    return effective(head,changes);
+  };
+}
+
 function merge(base: string, committed: readonly Edit[], proposed: NonEmpty<Edit>,
                settings: Settings): MergeResult<Edit> {
   if (!Array.isArray(committed) || !Array.isArray(proposed) || !proposed.length || !validate(base, settings)) {

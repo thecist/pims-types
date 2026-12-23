@@ -1,4 +1,4 @@
-import stable from '../v2/string.js';
+import stable, {projectOntoHead} from '../v2/string.js';
 import {lengthOf, span, properties, validSettings, type Edit, type Settings as Limits} from '../../types/string.js';
 import type {NonEmpty} from '../../contracts/v2/contract.js';
 import type {Resolution, ResolutionType} from '../../contracts/v2/resolutions/contract.js';
@@ -158,6 +158,7 @@ function recover(base:string,log:readonly Edit[],edits:NonEmpty<Edit>,steps:Step
                  settings:Limits,safe:(ops:readonly Edit[],splits?:Set<number>)=>boolean,
                  reason:string,splits:Set<number>) {
   const headSize=sizeAfter(lengthOf(base),log);
+  const rebase=projectOntoHead(base,log,settings);
   const min=settings.minLength??0,max=settings.maxLength??65536;
   const delta=new Map<Group,number>();
   for(const {group,after,end} of steps) {
@@ -179,12 +180,8 @@ function recover(base:string,log:readonly Edit[],edits:NonEmpty<Edit>,steps:Step
     const {kept,held}=project(edits,steps,excluded);
     if (!kept.length) return {ops:[] as readonly Edit[],held};
     try {
-      const plan=stable.merge(base,log,[kept[0]!,...kept.slice(1)],
-        {...settings,minLength:0,maxLength:65536,autoResolveConflicts:true});
-      if (plan.kind!=='Apply') { reason=capacity; return; }
-      const ops=plan.effectiveEdits;
-      const size=sizeAfter(headSize,ops);
-      if (size<min || size>max) { reason=capacity; return; }
+      const ops=rebase(kept);
+      if (!ops) { reason=capacity; return; }
       if (!safe(ops,track?splits:undefined)) { reason=joined; return; }
       return {ops,held};
     } catch (error) {
@@ -216,6 +213,14 @@ function recover(base:string,log:readonly Edit[],edits:NonEmpty<Edit>,steps:Step
     else size+=d;
   }
   let fit=candidate(true);
+  // If the only excluded group was last in line for space, all higher
+  // priority work has already been checked together on the real head.
+  // Reinstating it would reproduce the failed full merge, even if an
+  // overlap changed the predicted cost. Avoid one replay per kept edit.
+  if (fit && excluded.size===1 && fit.held.length) {
+    const lastCost=[...delta].findLast(([,d])=>direction*d>0);
+    if (lastCost && excluded.has(lastCost[0])) return {...fit,reason};
+  }
   if (!fit && splits.size) {
     omitSplits();
     fit=candidate();

@@ -15,6 +15,23 @@ const append = text=>({kind:'append',text});
 const cap = {kind:'replace',start:0,end:1,text:'A'};
 const all = {automatic:['Return','Apply','Partial']};
 
+test('TYPE-03 STRING-13 signed recovery checks a crossing overlap without replaying every retained edit',async t=>{
+  const {pins,types}=await fixture(t,['string'],{string:'pims.resolutions.v1'});
+  const replace=(start,end,text)=>({kind:'replace',start,end,text});
+  const log=[replace(0,2,'xyzz'),append('aaa')];
+  for (const [index,useGraphemeClusters] of [[63,false],[31,true],[0,false]]) {
+    const ops=[replace(1,3,'1'),...Array.from({length:62},(_,i)=>replace(4+i,5+i,'Q'))];
+    ops.splice(index,0,append('!!!!!'));
+    const args=['a'.repeat(65000),log,ops,{autoResolveConflicts:true,useGraphemeClusters,maxLength:65005}];
+    const plan=types.run(pins.string,'merge',...args);
+    assert.deepEqual(plan,directString.merge(...args));
+    const choice=plan.resolutions.find(o=>o.id===plan.selectedId);
+    assert.equal(choice.kind,'Partial');
+    assert.deepEqual(choice.unresolvedIndices,[index]);
+    assert.equal(choice.effectiveEdits.length,63);
+  }
+});
+
 test('TYPE-02/04 only marked packages use the local draft and both schemas agree',async t=>{
   const schema = file=>JSON.parse(readFileSync(file,'utf8'));
   assert.deepEqual(schema('contracts/v2/resolutions/result.schema.json'),
