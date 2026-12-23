@@ -190,11 +190,19 @@ export function projectOntoHead(base:string, committed:readonly Edit[], settings
   const current=render(source,project(source.length,committed),0,source.length);
   if (!validate(current,settings)) throw new RangeError('Invalid String history.');
   const head=indexBase(current);
-  return (edits:readonly Edit[])=>{
-    const incoming=project(source.length,edits);
-    const {changes}=transform(source.length,committed,incoming,true);
-    if (!validate(render(head,changes,0,head.length),settings)) return;
-    return effective(head,changes);
+  const ranges=(edits:readonly Edit[])=>
+    transform(source.length,committed,project(source.length,edits),true).changes;
+  return {
+    // A single group can exceed the limit on its own. Measure its ranges
+    // without constructing a new document or treating it as a valid write.
+    growth(edits:readonly Edit[]) {
+      return ranges(edits).reduce((n,change)=>n+shift(change),0);
+    },
+    candidate(edits:readonly Edit[]) {
+      const changes=ranges(edits);
+      if (!validate(render(head,changes,0,head.length),settings)) return;
+      return effective(head,changes);
+    }
   };
 }
 

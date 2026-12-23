@@ -180,7 +180,7 @@ function recover(base:string,log:readonly Edit[],edits:NonEmpty<Edit>,steps:Step
     const {kept,held}=project(edits,steps,excluded);
     if (!kept.length) return {ops:[] as readonly Edit[],held};
     try {
-      const ops=rebase(kept);
+      const ops=rebase.candidate(kept);
       if (!ops) { reason=capacity; return; }
       if (!safe(ops,track?splits:undefined)) { reason=joined; return; }
       return {ops,held};
@@ -200,6 +200,16 @@ function recover(base:string,log:readonly Edit[],edits:NonEmpty<Edit>,steps:Step
   // different range now crosses a newly joined character.
   omitSplits();
 
+  // An overlap can reverse the sign of a change. Measure just the affected
+  // ranges on the head before deciding which groups free or consume space.
+  // Omit other groups in this projection to recover the original coordinates.
+  const others=new Set(steps.map(s=>s.group));
+  for (const group of delta.keys()) {
+    if (!group.crossing) continue;
+    others.delete(group);
+    delta.set(group,rebase.growth(project(edits,steps,others).kept));
+    others.add(group);
+  }
   // For disjoint changes, reserve room for all work that frees capacity.
   // Choose whole groups in input order, then replay in the authored order.
   // This common path needs just one replay even for long strings.
@@ -207,18 +217,11 @@ function recover(base:string,log:readonly Edit[],edits:NonEmpty<Edit>,steps:Step
   const direction=total<min?-1:1;
   let size=total;
   for (const d of delta.values()) if (direction*d>0) size-=d;
-  function allocate(space:number) {
-    for (const [group,d] of delta) {
-      if (direction*d<=0) continue;
-      if (direction===1 ? space+d>max : space+d<min) excluded.add(group);
-      else {
-        excluded.delete(group);
-        space+=d;
-      }
-    }
-    return space;
+  for (const [group,d] of delta) {
+    if (direction*d<=0) continue;
+    if (direction===1 ? size+d>max : size+d<min) excluded.add(group);
+    else size+=d;
   }
-  size=allocate(size);
   let fit=candidate(true);
   if (!fit && splits.size) {
     omitSplits();
@@ -227,24 +230,10 @@ function recover(base:string,log:readonly Edit[],edits:NonEmpty<Edit>,steps:Step
   }
   // An already committed expansion only consumes space once. Confirm the
   // forecast on the real head before returning the remaining indices.
-  if (fit && sizeAfter(headSize,fit.ops)===size &&
-      !fit.held.some(i=>steps[i]!.group.crossing && !steps[i]!.group.loss)) {
+  if (fit && sizeAfter(headSize,fit.ops)===size) {
     return {...fit,reason};
   }
 
-  // A crossing overlap can change how much space an earlier edit freed.
-  // Measure the neutral and freeing groups together, then allocate again
-  // in submission order. A later, smaller insertion may still fit.
-  for (const [group,d] of delta) if (direction*d>0) excluded.add(group);
-  const reserved=candidate();
-  if (reserved) {
-    const actual=allocate(sizeAfter(headSize,reserved.ops));
-    const retry=candidate();
-    if (retry && sizeAfter(headSize,retry.ops)===actual &&
-        !retry.held.some(i=>steps[i]!.group.crossing && !steps[i]!.group.loss)) {
-      return {...retry,reason};
-    }
-  }
   // For changed widths or boundaries that still prevent a batch replay,
   // recheck whole groups without enumerating subsets.
   for (const group of delta.keys()) excluded.add(group);
