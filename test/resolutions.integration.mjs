@@ -101,6 +101,52 @@ test('REVIEW-08/09 real resolution lists through signed fixtures, owner policies
     const shifted=run('merge',flags,[remove(0,2)],[remove(2,4)],clusters);
     assert.deepEqual(shifted.resolutions[0].effectiveEdits,[remove(0,2)]);
   });
+  await t.test('STRING-12/13 signed long batches keep displaced edits in history and identify just the blocked input',()=>{
+    const paragraph='Sam sent the draft to ava '+'word '.repeat(119);
+    const base=paragraph.repeat(24);
+    const positions=Array.from({length:24},(_,i)=>i*paragraph.length);
+    const outer=positions.map(i=>change(i,i+3,'Alex')).reverse();
+    const old=positions.map(i=>change(i+1,i+2,'i'));
+    const live=positions.map(i=>i+paragraph.indexOf('ava')).map(i=>change(i,i+1,'A'));
+    const ops=[...old,{kind:'insert',at:base.length,text:'?'},...live];
+    const args=[base,outer,ops,{...clusters,maxLength:base.length+24}];
+    const plan=run('merge',...args);
+    assert.deepEqual(plan,directString.merge(...args));
+    const picked=plan.resolutions.find(o=>o.id===plan.selectedId);
+    assert.equal(picked.kind,'Partial');
+    assert.deepEqual(picked.unresolvedIndices,[24]);
+    assert.equal(picked.effectiveEdits.length,24);
+    // The settled part can also consist entirely of displaced operations.
+    const zeroArgs=[base,outer,[...old,ops[24]],args[3]];
+    const settled=run('merge',...zeroArgs);
+    assert.deepEqual(settled,directString.merge(...zeroArgs));
+    const empty=settled.resolutions.find(o=>o.id===settled.selectedId);
+    assert.equal(empty.kind,'Partial');
+    assert.deepEqual(empty.unresolvedIndices,[24]);
+    assert.deepEqual(empty.effectiveEdits,[]);
+    const full='😀'.repeat(65535);
+    const batch=[append('?'),...Array.from({length:63},(_,i)=>change(i*2,i*2+1,'Z'))];
+    const bounded=run('merge',full,[append('!')],batch,clusters);
+    const kept=bounded.resolutions.find(o=>o.id===bounded.selectedId);
+    assert.equal(kept.kind,'Partial');
+    assert.deepEqual(kept.unresolvedIndices,[0]);
+    assert.equal(kept.effectiveEdits.length,63);
+    // Check a completely full head too. Repeating a 65k-character merge
+    // per independent replacement can exhaust the isolated guest budget.
+    const almost='😀'.repeat(65472);
+    const growing=Array.from({length:64},(_,i)=>change(i*3,i*3+1,'XY'));
+    for (const head of [[append('!'.repeat(64))],[change(500,501,'!'.repeat(65))]]) {
+      const blocked=run('merge',almost,head,growing,clusters);
+      assert.deepEqual(blocked,directString.merge(almost,head,growing,clusters));
+      assert.equal(blocked.selectedId,'return');
+    }
+    const letters=growing.slice(0,63).map(e=>({...e,text:'Z'}));
+    const joined=run('merge',almost+'e',[append('\u0301')],[...letters,remove(65472,65473)],clusters);
+    const safe=joined.resolutions.find(r=>r.id===joined.selectedId);
+    assert.equal(safe.kind,'Partial');
+    assert.deepEqual(safe.unresolvedIndices,[63]);
+    assert.equal(safe.effectiveEdits.length,63);
+  });
   const start=await isolatedStore(t), workspace=randomUUID();
   const {app}=await start(workspace,'owner',types);
   const owner=await session(app,'owner'), reader=await session(app,'reader');
@@ -152,6 +198,11 @@ test('REVIEW-08/09 real resolution lists through signed fixtures, owner policies
   const envelope=await field('Surround','string',all,clusters,words);
   const envelopeReverse=await field('Surround reverse','string',all,clusters,words);
   const explicit=await field('Explicit review','string',{automatic:['Apply','Return']},clusters,'Sam');
+  const sizeField=(name,maxLength,base='ab')=>field(name,'string',all,{...clusters,maxLength},base);
+  const tight=await sizeField('One slot',3), roomy=await sizeField('Two slots',4);
+  const mixedText=await sizeField('Mixed work',6,'Sam z'), full=await sizeField('Full',3);
+  const zero=await sizeField('Settled with a remainder',4,'Sam');
+  const zeroManual=await field('Review empty partial','string',{automatic:['Apply','Return']},{...clusters,maxLength:4},'Sam');
   const newer=await field('New base','string',all,clusters,'Sam');
   const pasted=await field('Paste','string',all,clusters,words);
   const edgeField=(label,policy=all,cfg=clusters)=>field(label,'string',policy,cfg,'Sam Lee');
@@ -160,8 +211,8 @@ test('REVIEW-08/09 real resolution lists through signed fixtures, owner policies
     edges.push({edit,first:await edgeField(label),last:await edgeField(label+' reverse')});
   }
   const suffix=await edgeField('Suffix'),suffixFirst=await edgeField('Suffix first');
-  const noReturn=await edgeField('Manual return','automatic');
-  const noPartial=await edgeField('Manual partial',{automatic:['Apply','Return']});
+  const noApply=await edgeField('Manual apply',{automatic:['Partial','Return']});
+  const noApplyBang=await edgeField('Manual apply with append',{automatic:['Partial','Return']});
   const noSelection=await edgeField('No selection',all,{autoResolveConflicts:false});
   const equalRange=await edgeField('Equal range');
   const crossing=await field('Crossing','string',all,clusters,'Sam Lee!Z');
@@ -189,20 +240,22 @@ test('REVIEW-08/09 real resolution lists through signed fixtures, owner policies
     assert.deepEqual(await snapshot(),before);
   });
 
-  await t.test('STRING-05 REVIEW-08/09 preserve a vanished target, retain exact work and honor a withheld Return',async()=>{
+  await t.test('STRING-05/12 REVIEW-08/09 resolved replacement preserves input and version, gap Return waits',async()=>{
     const inner=change(1,2,'i');
     await submit(name,proposal(1,change(0,3,'Alex')));
     const p=proposal(1,inner);
-    const returned=await submit(name,p);
-    assert.equal(returned.decision.outcome,'return');
-    assert.match(returned.decision.reason,/replaced/);
-    assert.deepEqual(returned.submission.edits,[inner]);
-    assert.deepEqual(await submit(name,p),returned);
-    assert.equal((await read(name)).version,2);
-    assert.equal((await read(name)).state.value,'Alex');
-    await submit(name,proposal(2,append('!')));
+    const done=await submit(name,p);
+    assert.equal(done.decision.outcome,'applied');
+    assert.equal(done.decision.unresolvedIndices,undefined);
+    assert.deepEqual(done.submission.edits,[inner]);
+    assert.deepEqual(await submit(name,p),done);
+    const unchanged=await read(name);
+    assert.equal(unchanged.version,3);
+    assert.deepEqual(unchanged.history.at(-1).effectiveEdits,[]);
+    assert.equal(unchanged.state.value,'Alex');
+    await submit(name,proposal(3,append('!')));
     const third=await submit(name,proposal(1,inner));
-    assert.equal(third.decision.outcome,'return');
+    assert.equal(third.decision.outcome,'applied');
     assert.equal((await read(name)).state.value,'Alex!');
     await submit(gap,proposal(1,remove(0,3),{kind:'insert',at:0,text:'Alex'}));
     const stale=proposal(1,inner),waiting=await submit(gap,stale);
@@ -231,8 +284,8 @@ test('REVIEW-08/09 real resolution lists through signed fixtures, owner policies
       await submit(id,proposal(1,outer));
       const p=proposal(1,...inner);
       const done=await submit(id,p);
-      assert.equal(done.decision.outcome,'partial');
-      assert.deepEqual(done.decision.unresolvedIndices,[0]);
+      assert.equal(done.decision.outcome,'applied');
+      assert.equal(done.decision.unresolvedIndices,undefined);
       assert.deepEqual(done.submission.request,p);
       assert.deepEqual(done.submission.edits,inner);
       assert.deepEqual(done.decision.actor,done.author);
@@ -258,23 +311,81 @@ test('REVIEW-08/09 real resolution lists through signed fixtures, owner policies
     assert.equal((await read(pasted)).state.value,'Meet (Sim Lee) today');
   });
 
-  await t.test('STRING-08 REVIEW-09 an uncovered Partial waits, despite an eligible offset alternative',async()=>{
+  await t.test('STRING-12 REVIEW-09 approval for Apply is sufficient for the surviving append',async()=>{
     await submit(explicit,proposal(1,change(0,3,'Alex')));
-    const p=proposal(1,append('!'),change(1,2,'i'));
-    const {preview,decision}=await submit(explicit,p);
-    assert.equal(decision,null);
-    const selected=preview.resolutions.find(r=>r.id===preview.selectedId);
-    assert.equal(selected.kind,'Partial');
-    assert.deepEqual(selected.unresolvedIndices,[1]);
-    assert.equal(selected.candidate.value,'Alex!');
-    assert.equal(preview.resolutions.find(r=>r.kind==='Apply').candidate.value,'Aiex!');
-    assert.equal((await read(explicit)).state.value,'Alex');
-    const before=await snapshot();
-    await decide(explicit,p,1,'choose',{choiceId:selected.id},409);
-    await decide(explicit,p,2,'choose',{choiceId:selected.id},403,reader);
-    assert.deepEqual(await snapshot(),before);
-    await decide(explicit,p,2,'choose',{choiceId:selected.id});
-    assert.equal((await read(explicit)).state.value,'Alex!');
+    const p=proposal(1,change(1,2,'i'),append('!'));
+    const done=await submit(explicit,p);
+    assert.equal(done.decision.outcome,'applied');
+    assert.equal(done.decision.unresolvedIndices,undefined);
+    assert.deepEqual(done.submission.request,p);
+    const cell=await read(explicit);
+    assert.equal(cell.state.value,'Alex!');
+    assert.deepEqual(cell.history.at(-1).effectiveEdits,[append('!')]);
+  });
+
+  await t.test('STRING-12/13 signed replay keeps the precise original remainder and no extra work',async()=>{
+    const ins=text=>({kind:'insert',at:2,text}), cap=change(0,1,'A');
+    for(const [id,initial,ops,value,remaining] of [
+      [tight,ins('!'),[cap,ins('?')],'Ab!',[1]],
+      [roomy,ins('!'),[cap,ins('?')],'Ab!?',[]],
+      [full,ins('!'),[ins('?')],'ab!',[0]],
+      [mixedText,change(0,3,'Alex'),[change(1,2,'i'),change(4,5,'Z'),append('!')],'Alex Z',[2]]
+    ]) {
+      await submit(id,proposal(1,initial));
+      const req=proposal(1,...ops);
+      const done=await submit(id,req);
+      const returned=remaining.length===ops.length;
+      assert.equal(done.decision.outcome,returned?'return':remaining.length?'partial':'applied');
+      assert.deepEqual(done.submission.request,req);
+      assert.deepEqual(done.submission.edits,ops);
+      if (!returned) assert.deepEqual(done.decision.unresolvedIndices,remaining.length?remaining:undefined);
+      assert.deepEqual(await submit(id,req),done);
+      const cell=await read(id);
+      assert.equal(cell.state.value,value);
+      assert.equal(cell.version,returned?2:3);
+      if (!returned) assert.equal(cell.history.at(-1).effectiveEdits.reduce(directString.apply,cell.history[1].state.value),value);
+    }
+  });
+
+  await t.test('REVIEW-12 HISTORY-02 an empty partial needs Partial approval, records a version and preserves revision rights',async()=>{
+    for(const id of [zero,zeroManual]){
+      await submit(id,proposal(1,change(0,3,'Alex')));
+      const q=id===zero?{kind:'insert',at:3,text:'?'}:append('?');
+      const work=proposal(1,change(1,2,'i'),q);
+      let done=await submit(id,work);
+      if(id===zeroManual){
+        assert.equal(done.decision,null);
+        const picked=done.preview.resolutions.find(r=>r.id===done.preview.selectedId);
+        assert.equal(picked.kind,'Partial');
+        assert.deepEqual(picked.effectiveEdits,[]);
+        assert.deepEqual(picked.unresolvedIndices,[1]);
+        assert.equal((await read(id)).version,2);
+        const before=await snapshot();
+        await decide(id,work,2,'choose',{choiceId:picked.id},403,reader);
+        await decide(id,work,1,'choose',{choiceId:picked.id},409);
+        await decide(id,work,2,'choose',{choiceId:'apply'},400);
+        assert.deepEqual(await snapshot(),before);
+        done=await decide(id,work,2,'choose',{choiceId:picked.id});
+        assert.deepEqual(await decide(id,work,2,'choose',{choiceId:picked.id}),done);
+      }
+      assert.equal(done.decision.outcome,'partial');
+      assert.equal(done.decision.request.action,id===zero?'automatic':'choose');
+      assert.equal(done.decision.version,3);
+      assert.deepEqual(done.decision.unresolvedIndices,[1]);
+      assert.deepEqual(done.submission.request,work);
+      assert.deepEqual(done.submission.edits,[change(1,2,'i'),q]);
+      assert.deepEqual(await submit(id,work),done);
+      const cell=await read(id);
+      assert.equal(cell.state.value,'Alex');
+      assert.equal(cell.version,3);
+      assert.deepEqual(cell.history.at(-1).effectiveEdits,[]);
+      assert.equal(cell.proposals.length,2);
+      const next={...work,revision:2,baseVersion:3,inputs:[change(3,4,'?')]};
+      const revised=await submit(id,next);
+      assert.equal(revised.decision.outcome,'applied');
+      assert.equal(revised.decision.version,4);
+      assert.equal((await read(id)).state.value,'Ale?');
+    }
   });
 
   await t.test('STRING-10/11 shared edges in either order, separate suffix, fresh and crossing edits',async()=>{
@@ -290,30 +401,31 @@ test('REVIEW-08/09 real resolution lists through signed fixtures, owner policies
       return done;
     };
     for (const {edit,first,last} of edges) {
-      await run(first,[outer],[edit],'return','Alex');
+      await run(first,[outer],[edit],'applied','Alex');
       await run(last,[edit],[outer],'applied','Alex');
     }
     const withBang=[start,append('!')];
-    const part=await run(suffix,[outer],withBang,'partial','Alex!');
-    assert.deepEqual(part.decision.unresolvedIndices,[0]);
+    await run(suffix,[outer],withBang,'applied','Alex!');
     await run(suffixFirst,withBang,[outer],'applied','Alex!');
     await run(equalRange,[outer],[change(0,7,'Sue')],'applied','Sue');
     await run(crossing,[outer],[change(2,9,'Jim')],'applied','AlJim');
-    const fresh=await submit(edges[0].first,proposal(2,start));
+    const fresh=await submit(edges[0].first,proposal(3,start));
     assert.equal(fresh.submission.base.value,'Alex');
     assert.equal((await read(edges[0].first)).state.value,'Suex');
   });
 
   await t.test('STRING-11 REVIEW-09 a valid offset alternative never substitutes for a blocked or absent selection',async()=>{
-    for(const [id,expected,ending] of [[noReturn,'Return',''],[noPartial,'Partial','!'],[noSelection,null,'']]) {
-      await submit(id,proposal(1,change(0,7,'Alex')));
+    for(const [id,expected,ending] of [[noApply,'Apply',''],[noApplyBang,'Apply','!'],[noSelection,null,'']]) {
+      const first=proposal(1,change(0,7,'Alex'));
+      const opened=await submit(id,first);
+      if (!opened.decision) await decide(id,first,1,'choose',{choiceId:opened.preview.selectedId});
       const p=proposal(1,change(0,3,'Sue'),...(ending?[append(ending)]:[]));
       const {decision,preview}=await submit(id,p);
       assert.equal(decision,null);
       const selected=preview.resolutions.find(r=>r.id===preview.selectedId);
       if (!expected) assert.equal(preview.selectedId,null);
       else assert.equal(selected.kind,expected);
-      const alternative=preview.resolutions.find(r=>r.kind==='Apply');
+      const alternative=preview.resolutions.find(r=>r.id==='offset');
       assert.equal(alternative.candidate.value,'Suex'+ending);
       assert.notEqual(preview.selectedId,alternative.id);
       if(ending) assert.equal(selected.candidate.value,'Alex!');
@@ -735,6 +847,15 @@ test('REVIEW-08/09 real resolution lists through signed fixtures, owner policies
       const corrupt=structuredClone(copy);
       const cell=corrupt.tables[0].rows[0].histories.find(h=>h.fieldId===tags);
       alter(cell.proposals.find(p=>p.decision?.outcome==='partial').submission);
+      await save(corrupt,400);
+      assert.deepEqual(await readCopy(),empty);
+    }
+    // A no-op replay alone cannot authenticate the settled portion or version.
+    for(const alter of [d=>d.unresolvedIndices=[0],d=>d.unresolvedIndices=[0,1],d=>delete d.version,
+        d=>d.outcome='return',d=>d.resolutionId='return']){
+      const corrupt=structuredClone(copy);
+      const cell=corrupt.tables[0].rows[0].histories.find(h=>h.fieldId===zero);
+      alter(cell.proposals.find(p=>p.decision?.outcome==='partial').decision);
       await save(corrupt,400);
       assert.deepEqual(await readCopy(),empty);
     }

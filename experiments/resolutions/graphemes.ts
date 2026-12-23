@@ -76,7 +76,11 @@ function boundary(s:readonly number[],i:number,run:Run):boolean {
 // sequence. Rescanning a long UTF-16 string for each offset can exhaust
 // the host budget. Committed edits reconstruct the head without treating
 // historical snapshot operations as fresh editing requests.
-export function intact(base:string,edits:readonly Edit[],committed:readonly Edit[]=[]):boolean {
+// For effective edits emitted left to right, collect the starting positions
+// of unsafe edits relative to the same head. This lets the caller retry the
+// independent groups in a single pass. Always recheck the resulting replay.
+export function intact(base:string,edits:readonly Edit[],committed:readonly Edit[]=[],
+                       splits?:Set<number>):boolean {
   if (!edits.length) return true;
   let current=points(base);
   const run={start:0,end:0};
@@ -89,15 +93,18 @@ export function intact(base:string,edits:readonly Edit[],committed:readonly Edit
     else current=current.slice(0,start).concat(added,current.slice(end));
   }
   for(const prior of committed) advance(prior);
+  const headLength=current.length;
+  let valid=true;
   for(const [i,e] of edits.entries()){
-    if (e.kind==='insert') {
-      if (!boundary(current,e.at,run)) return false;
-    } else if (e.kind==='delete' || e.kind==='replace') {
-      if (!boundary(current,e.start,run) || !boundary(current,e.end,run)) return false;
+    const start=e.kind==='insert'?e.at:'start' in e?e.start:undefined;
+    if (start!==undefined && (!boundary(current,start,run) || ('end' in e && !boundary(current,e.end,run)))) {
+      if (!splits) return false;
+      splits.add(start+headLength-current.length);
+      valid=false;
     }
     if (i+1<edits.length) advance(e);
   }
-  return true;
+  return valid;
 }
 
 // Shared helpers for editors and programmatic callers. Translate exactly once

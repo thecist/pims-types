@@ -10,7 +10,9 @@ export type MergeContext = { readonly baseIsCurrent: boolean };
 export const interpretFormat = 'pims.operations.v1';
 export type Resolution<E> = { readonly id: string; readonly label: string } & (
   | { readonly kind: 'Apply'; readonly effectiveEdits: readonly E[] }
-  | { readonly kind: 'Partial'; readonly effectiveEdits: NonEmpty<E>;
+  // A resolved portion can need no replay edits. The remainder must still
+  // be a nonempty proper subset of the original interpreted operations.
+  | { readonly kind: 'Partial'; readonly effectiveEdits: readonly E[];
       readonly unresolvedIndices: NonEmpty<number>; readonly reason: string }
   | { readonly kind: 'Return'; readonly reason: string }
 );

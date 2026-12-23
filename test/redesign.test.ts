@@ -32,8 +32,8 @@ test('TYPE-08 always-resolve mode selects faithful outcomes for these three pack
   assert.equal(selected(tags.merge([], [add('x')],[add('z'),add('a')],{...limited,atomic:true})),'Return');
   const outer=replace(0,3,'Alex'),inner=replace(1,2,'i');
   assert.equal(selected(string.merge('Sam',[outer],[replace(0,3,'Sue')],enabled)),'Apply');
-  assert.equal(selected(string.merge('Sam',[outer],[inner],enabled)),'Return');
-  assert.equal(selected(string.merge('Sam',[outer],[inner,append('!')],enabled)),'Partial');
+  assert.equal(selected(string.merge('Sam',[outer],[inner],enabled)),'Apply');
+  assert.equal(selected(string.merge('Sam',[outer],[inner,append('!')],enabled)),'Apply');
 });
 
 test('DURATION-02 REVIEW-09 compare intended targets without combining the adjustments',()=>{
@@ -96,7 +96,7 @@ test('STRING-03 REVIEW-08 a reviewer can keep a disputed amount and accept an in
   }
 });
 
-test('STRING-05 REVIEW-08/09 a vanished inner selection returns the original operation and offers an explicit alternative',()=>{
+test('STRING-05/12 REVIEW-08/09 a replacement resolves the old edit while a gap needs revision',()=>{
   const inner=replace(1,2,'i'),outer=replace(0,3,'Alex');
   const removed:Edit[]=[{kind:'delete',start:0,end:3},{kind:'insert',at:0,text:'Alex'}];
   const move:Edit[]=[{kind:'insert',at:1,text:'-'},{kind:'prepend',text:'Dear '},append('!')];
@@ -110,9 +110,10 @@ test('STRING-05 REVIEW-08/09 a vanished inner selection returns the original ope
       const plan=string.merge('Sam',log,[inner],settings);
       const request={base:'Sam',committedEdits:log,proposedEdits:[inner] as const,settings};
       const {options}=checkResolutionTransition(string,request,head,plan);
-      assert.equal(plan.selectedId,autoResolveConflicts?'return':null);
+      assert.equal(plan.selectedId,autoResolveConflicts?(log===removed?'return':'apply'):null);
+      if (log!==removed) assert.deepEqual(options.find(o=>o.id==='apply'),{id:'apply',value:head,remaining:[]});
       assert.deepEqual(options.find(o=>o.id==='return'),{id:'return',value:head,remaining:[inner]});
-      assert.deepEqual(options.find(o=>o.id==='apply'),{id:'apply',value:alternative,remaining:[]});
+      assert.deepEqual(options.find(o=>o.id==='offset'),{id:'offset',value:alternative,remaining:[]});
       const back=plan.resolutions.find(o=>o.kind==='Return');
       assert.match(back!.reason,reason);
       if (!autoResolveConflicts) assert.match(plan.reason!,reason);
@@ -141,8 +142,9 @@ test('STRING-08 HISTORY-02 delayed letter and independent punctuation survive in
   for (const batch of [[inner,bang],[bang,inner],[inner,insertAt(3,'!')],[insertAt(3,'!'),inner]] as const) {
     const normal=resolveText('Sam',name,batch);
     assert.equal(normal.chosen?.value,'Alex!');
-    assert.equal(normal.selected?.kind,'Partial');
-    assert.deepEqual(normal.chosen?.remaining,[inner]);
+    assert.equal(normal.selected?.kind,'Apply');
+    assert.deepEqual(normal.chosen?.remaining,[]);
+    assert.deepEqual(normal.options.find(o=>o.id==='surviving')?.remaining,[inner]);
     assert.equal(resolveText('Sam',batch,name).chosen?.value,'Alex!');
     const manual=resolveText('Sam',name,batch,{autoResolveConflicts:false});
     assert.equal(manual.selected,null);
@@ -180,7 +182,7 @@ test('STRING-07–09 no language assumptions, widened replacements, independent 
   const ops=[inner,next,insertAt(4,'+')] as const;
   const split=resolveText('123',outer,ops);
   assert.equal(split.chosen?.value,'5678+');
-  assert.deepEqual(split.chosen?.remaining,[inner,next]);
+  assert.deepEqual(split.chosen?.remaining,[]);
   assert.equal(resolveText('123',ops,outer).chosen?.value,'5678+');
   assert.equal(resolveText('Sam',[replace(0,3,'Ham')],[cut(1,2)]).chosen?.value,'Ham');
   assert.equal(resolveText('a123b',[replace(1,4,'X')],[replace(2,3,'ZZZ'),replace(6,7,'B')]).chosen?.value,'aXB');
@@ -195,10 +197,11 @@ test('STRING-06/09 a safe edge can fit when offset transfer cannot, while invali
   const outside=[replace(0,3,'Alex')] as const;
   const fit=resolveText('Sam',outside,[replace(1,2,'ii'),append('!')],{maxLength:5});
   assert.equal(fit.chosen?.value,'Alex!');
-  assert.deepEqual(fit.chosen?.remaining,[replace(1,2,'ii')]);
+  assert.deepEqual(fit.chosen?.remaining,[]);
   const blocked=resolveText('Sam',outside,[replace(1,2,'i'),append('!')],{maxLength:4});
   assert.equal(blocked.chosen?.value,'Alex');
-  assert.equal(blocked.selected?.kind,'Return');
+  assert.equal(blocked.selected?.kind,'Partial');
+  assert.deepEqual(blocked.chosen?.remaining,[append('!')]);
   const emoji=[replace(1,4,'i'),append('!')] as const;
   const flags={useGraphemeClusters:true};
   assert.equal(resolveText('A👩‍💻B',[replace(0,5,'👨‍👧')],emoji,flags).chosen?.value,'👨‍👧!');
@@ -210,17 +213,17 @@ test('STRING-08/09 independent edges use the actual head for validation, includi
   // the old base. The real submission and the actual new head both fit.
   const short=resolveText('Sam',[replace(0,3,'X')],[cut(1,2),append('!')],{maxLength:3});
   assert.equal(short.chosen?.value,'X!');
-  assert.deepEqual(short.chosen?.remaining,[cut(1,2)]);
+  assert.deepEqual(short.chosen?.remaining,[]);
   const multi=resolveText('Sam',[replace(1,2,'p'),replace(0,3,'Alex')],[replace(1,2,'i'),append('!')]);
   assert.equal(multi.chosen?.value,'Alex!');
   const moved=resolveText('abc',[replace(0,3,'xyz')],[insertAt(3,')'),insertAt(0,'('),replace(2,3,'longer')]);
   assert.equal(moved.chosen?.value,'(xyz)');
-  assert.deepEqual(moved.chosen?.remaining,[replace(2,3,'longer')]);
+  assert.deepEqual(moved.chosen?.remaining,[]);
   // Two disjoint old targets, plus three independent positions in between.
   const inner=[replace(1,2,'iii'),insertAt(5,'!'),replace(8,9,'k'),insertAt(10,')'),insertAt(7,'(')] as const;
   const two=resolveText('Sam Bob',[replace(0,3,'Alex'),replace(5,8,'T')],inner);
   assert.equal(two.chosen?.value,'Alex! (T)');
-  assert.deepEqual(two.chosen?.remaining,[inner[0],inner[2]]);
+  assert.deepEqual(two.chosen?.remaining,[]);
   assert.throws(()=>string.merge('Sam',[replace(0,3,'Z')],[replace(1,2,'ii'),append('!')],{maxLength:3}));
 });
 
@@ -229,15 +232,15 @@ test('STRING-09 an edit cancelled together with a lost target cannot survive on 
   const mixed=[insertAt(0,'('),replace(2,3,'i'),cut(0,3)] as const;
   const cancelled=resolveText('Sam',outer,mixed);
   assert.equal(cancelled.chosen?.value,'Alex');
-  assert.equal(cancelled.selected?.kind,'Return');
+  assert.equal(cancelled.selected?.kind,'Apply');
   for(const suffix of [append('!'),insertAt(1,'!')]) {
     const withSuffix=resolveText('Sam',outer,[...mixed,suffix]);
     assert.equal(withSuffix.chosen?.value,'Alex!');
-    assert.deepEqual(withSuffix.chosen?.remaining,mixed);
+    assert.deepEqual(withSuffix.chosen?.remaining,[]);
   }
   const reordered=resolveText('Sam',outer,[mixed[0],insertAt(4,'!'),mixed[1],mixed[2]]);
   assert.equal(reordered.chosen?.value,'Alex!');
-  assert.deepEqual(reordered.chosen?.remaining,mixed);
+  assert.deepEqual(reordered.chosen?.remaining,[]);
 });
 
 test('STRING-10/11 REVIEW-09 a proper subrange follows the original target even at either edge',()=>{
@@ -248,8 +251,8 @@ test('STRING-10/11 REVIEW-09 a proper subrange follows the original target even 
     const base='Sam Lee', batch=[edit] as const;
     const normal=resolveText(base,outer,batch);
     assert.equal(normal.chosen?.value,'Alex');
-    assert.equal(normal.selected?.kind,'Return');
-    assert.deepEqual(normal.chosen?.remaining,batch);
+    assert.equal(normal.selected?.kind,'Apply');
+    assert.deepEqual(normal.chosen?.remaining,[]);
     const offered=normal.options.find(o=>o.value===alternative);
     assert.ok(offered);
     assert.notEqual(offered.id,normal.result.selectedId);
@@ -279,8 +282,8 @@ test('STRING-08–11 independent edits survive around a shared boundary in eithe
     for(const batch of [[edit,append('!')],[append('!'),edit],[insertAt(7,'!'),edit]] as const) {
       const merge=resolveText(base,outer,batch);
       assert.equal(merge.chosen?.value,'Alex!');
-      assert.equal(merge.selected?.kind,'Partial');
-      assert.deepEqual(merge.chosen?.remaining,[edit]);
+      assert.equal(merge.selected?.kind,'Apply');
+      assert.deepEqual(merge.chosen?.remaining,[]);
       assert.equal(resolveText(base,batch,outer).chosen?.value,'Alex!');
     }
   }
@@ -372,4 +375,140 @@ test('STRING-03–05 surviving selections follow relative positions, without a g
   assert.equal(result('👩💻',[{kind:'insert',at:1,text:'\u200d'}],[{...d,start:1,end:2}]),'👩\u200d');
   assert.equal(result('Hello',[append(' world')],[{kind:'insert',at:5,text:'!'}]),'Hello! world');
   assert.equal(result('Hello',[append(' world')],[append('!')]),'Hello world!');
+});
+
+test('STRING-12 resolves edits confined to replaced text and preserves actual effective work',()=>{
+  const outer=[replace(0,3,'Alex')] as const, inner=replace(1,2,'i'), bang=append('!');
+  for (const [ops,value,effective] of [
+    [[inner],'Alex',[]], [[inner,bang],'Alex!',[bang]],
+    [[inner,bang,cut(3,4)],'Alex',[]], [[insertAt(1,'?'),replace(1,2,'x')],'Alex',[]]
+  ] as const) {
+    const {selected,chosen,result}=resolveText('Sam',outer,ops);
+    assert.ok(selected?.kind==='Apply');
+    assert.match(selected.label!,/replaced/);
+    assert.deepEqual(selected.effectiveEdits,effective);
+    assert.equal(chosen?.value,value);
+    assert.deepEqual(chosen?.remaining,[]);
+    const manual=resolveText('Sam',outer,ops,{autoResolveConflicts:false});
+    assert.equal(manual.result.selectedId,null);
+    assert.deepEqual(manual.result.resolutions,result.resolutions);
+  }
+});
+
+test('STRING-13 independent insertions at the limit retain original indices, order and dependencies',()=>{
+  const cap=replace(0,1,'A'), ask=insertAt(2,'?'), first=[insertAt(2,'!')] as const;
+  const limited={maxLength:3};
+  for (const [batch,index] of [[[cap,ask],1],[[ask,cap],0]] as const) {
+    const {selected,chosen}=resolveText('ab',first,batch,limited);
+    assert.ok(selected?.kind==='Partial');
+    assert.deepEqual(selected.unresolvedIndices,[index]);
+    assert.deepEqual(chosen?.remaining,[ask]);
+    assert.equal(chosen?.value,'Ab!');
+    const roomy=resolveText('ab',first,batch,{maxLength:4});
+    assert.equal(roomy.selected?.kind,'Apply');
+    assert.equal(roomy.chosen?.value,'Ab!?');
+  }
+  assert.equal(resolveText('ab',first,[ask],limited).selected?.kind,'Return');
+  const paste=insertAt(1,'😀?'),fix=replace(2,3,'X');
+  const linked=resolveText('ab',[append('!!')],[paste,fix,replace(3,4,'B')],{maxLength:4});
+  assert.equal(linked.chosen?.value,'aB!!');
+  assert.deepEqual(linked.chosen?.remaining,[paste,fix]);
+  const mid=resolveText('abc',[append('!')],[cap,insertAt(1,'😀'),replace(3,4,'C')],{maxLength:4});
+  assert.equal(mid.chosen?.value,'AbC!');
+  assert.deepEqual(mid.chosen?.remaining,[insertAt(1,'😀')]);
+});
+
+test('STRING-12/13 a displaced letter, a surviving replacement and a blocked append have different receipts',()=>{
+  const outer=[replace(0,3,'Alex')] as const, bang=append('!');
+  const ops=[replace(1,2,'i'),replace(4,5,'Z'),bang] as const;
+  const {selected,chosen}=resolveText('Sam z',outer,ops,{maxLength:6});
+  assert.ok(selected?.kind==='Partial');
+  assert.equal(chosen?.value,'Alex Z');
+  assert.deepEqual(selected.unresolvedIndices,[2]);
+  assert.deepEqual(selected.effectiveEdits,[replace(5,6,'Z')]);
+  assert.deepEqual(chosen?.remaining,[bang]);
+});
+
+test('STRING-13 independent edits fit around a minimum or a newly joined character',()=>{
+  const cap=replace(0,1,'A'),drop=cut(1,2);
+  const low=resolveText('abcd',[cut(3,4)],[drop,cap],{minLength:3});
+  assert.equal(low.chosen?.value,'Abc');
+  assert.deepEqual(low.chosen?.remaining,[drop]);
+  const joined=resolveText('Cafe',[append('\u0301')],[cut(3,4),replace(0,1,'K')],{useGraphemeClusters:true});
+  assert.equal(joined.chosen?.value,'Kafe\u0301');
+  assert.deepEqual(joined.chosen?.remaining,[cut(3,4)]);
+  assert.ok(joined.selected?.kind==='Partial');
+  assert.match(joined.selected.reason,/grapheme/);
+  const grown=resolveText('Sam z',[replace(0,3,'Alex')],[replace(1,2,'i'),replace(1,5,'X')]);
+  assert.equal(grown.chosen?.value,'AX','the second edit reaches live text outside the replacement');
+});
+
+test('STRING-13 whole operations get space in submission order and retain their own coordinates',()=>{
+  const mark=insertAt(1,'?'),stop=insertAt(3,'!'),wide=insertAt(0,'😀😀');
+  for (const autoResolveConflicts of [true,false]){
+    const result=resolveText('ab',[append('123')],[mark,stop,wide],{maxLength:6,autoResolveConflicts});
+    const opt=result.options.find(o=>o.id==='independent');
+    assert.equal(result.result.selectedId,autoResolveConflicts?'independent':null);
+    assert.equal(opt?.value,'a?b123');
+    assert.deepEqual(opt?.remaining,[stop,wide]);
+  }
+  // A larger paste is never sliced. A later independent operation can still fit.
+  const two=insertAt(0,'12'),one=insertAt(3,'X');
+  const later=resolveText('ab',[append('!!')],[two,one],{maxLength:5});
+  assert.equal(later.chosen?.value,'aXb!!');
+  assert.deepEqual(later.chosen?.remaining,[two]);
+});
+
+test('STRING-12/13 many displaced edits do not reappear when one independent change fits',()=>{
+  const paragraph='Sam sent the draft to ava '+'word '.repeat(119);
+  const base=paragraph.repeat(24);
+  const starts=Array.from({length:24},(_,i)=>i*paragraph.length);
+  const outer=starts.map(i=>replace(i,i+3,'Alex')).reverse();
+  const old=starts.map(i=>replace(i+1,i+2,'i'));
+  const live=starts.map(i=>i+paragraph.indexOf('ava')).map(i=>replace(i,i+1,'A'));
+  const end=insertAt(base.length,'?');
+  const settings={maxLength:base.length+24, useGraphemeClusters:true};
+  for(const at of [0,24,48]){
+    const batch=[...old,...live];
+    batch.splice(at,0,end);
+    const {chosen,selected}=resolveText(base,[outer[0]!,...outer.slice(1)],[batch[0]!,...batch.slice(1)],settings);
+    assert.ok(selected?.kind==='Partial');
+    assert.deepEqual(selected.unresolvedIndices,[at]);
+    assert.deepEqual(chosen?.remaining,[end]);
+    assert.equal(chosen?.value,base.replaceAll('Sam','Alex').replaceAll('ava','Ava'));
+  }
+});
+
+test('REVIEW-12 STRING-12/13 a resolved target needs no replay edit to return only the punctuation',()=>{
+  const outer=[replace(0,3,'Alex')] as const, old=replace(1,2,'i');
+  for(const q of [insertAt(3,'?'),append('?')]){
+    for(const [ops,index] of [[[old,q],1],[[q,old],0]] as const){
+      const {selected,chosen,result}=resolveText('Sam',outer,ops,{maxLength:4});
+      assert.ok(selected?.kind==='Partial');
+      assert.deepEqual(selected.effectiveEdits,[]);
+      assert.deepEqual(selected.unresolvedIndices,[index]);
+      assert.match(selected.reason,/replaced/);
+      assert.match(selected.reason,/limit/);
+      assert.equal(chosen?.value,'Alex');
+      assert.deepEqual(chosen?.remaining,[q]);
+      const manual=resolveText('Sam',outer,ops,{maxLength:4,autoResolveConflicts:false});
+      assert.equal(manual.selected,null);
+      assert.deepEqual(manual.result.resolutions,result.resolutions);
+      assert.equal(resolveText('Sam',outer,ops,{maxLength:5}).chosen?.value,'Alex?');
+    }
+    assert.equal(resolveText('Sam',outer,[q],{maxLength:4}).selected?.kind,'Return');
+  }
+  const batch=resolveText('ab',[append('!!')],[append('?'),append('!')],{maxLength:4});
+  assert.equal(batch.selected?.kind,'Return','every operation is blocked');
+});
+
+test('STRING-13 REVIEW-12 identical growth on both branches needs no second allocation',()=>{
+  const same=replace(0,1,'AAAA'),cap=replace(4,5,'B'),q=append('?');
+  const head=[same,append('!')] as const;
+  for (const edits of [[same,cap,q],[same,q]] as const) {
+    const result=resolveText('abc',head,edits,{maxLength:7});
+    assert.equal(result.selected?.kind,'Partial');
+    assert.equal(result.chosen?.value,edits.length===3?'AAAABc!':'AAAAbc!');
+    assert.deepEqual(result.chosen?.remaining,[q]);
+  }
 });

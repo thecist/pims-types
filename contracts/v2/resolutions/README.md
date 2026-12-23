@@ -14,6 +14,30 @@ merge(base, committedEdits, proposedEdits, settings, {baseIsCurrent})
 
 The fifth argument contains exactly one boolean. The host derives it from the actual intervening cell versions in the reviewed history. An intervening version can have zero effective operations, so a false value with an empty log is valid. A true value requires an empty committed log. The first four arguments retain the [ordered request](../README.md) and contain no identity, grants or approval metadata. The caller cannot submit its own freshness flag. The older resolution marker and unmarked signed packages continue to receive four arguments. The type API version remains 2.0.0. Hosts without support for the new marker must reject it.
 
+## What a Partial records
+
+A Partial resolves at least one original operation and leaves at least one for the author. The amount of work settled and the number of effective edits are separate. An approved Partial always records a version, even with `effectiveEdits: []`. The type supplies a reason. The original operations and indices stay in the proposal. A fresh revision requires an explicit submission.
+
+For example, two authors start from Sam. One replaces it with Alex. The other changes the old a to i and adds a question mark. Alex fills a four-character field. String can resolve the displaced letter and return only the last edit.
+
+```json
+{
+  "selectedId": "independent",
+  "resolutions": [
+    {
+      "kind": "Partial",
+      "id": "independent",
+      "label": "Keep Alex and revise the punctuation",
+      "effectiveEdits": [],
+      "unresolvedIndices": [1],
+      "reason": "The old letter was replaced. The question mark exceeds the length limit."
+    }
+  ]
+}
+```
+
+This offer requires Partial approval. Returning every index is invalid. Use Return when nothing is resolved and Apply when everything is resolved. Both draft markers allow an empty effective list in a Partial. The unmarked API 2 contract still requires a nonempty list for a Partial.
+
 ## One result per exact submitted revision
 
 ```json
@@ -32,7 +56,7 @@ Every offer has an opaque unique ID and a nonblank label. This draft requires 1�
 | Kind | Meaning | Required payload |
 | --- | --- | --- |
 | Apply | Satisfy the complete intent and record a cell version when approved. An empty edit sequence can express already satisfied intent. | Effective edits against the head |
-| Partial | Commit a safe independent portion. Preserve unresolved original intent for revision. | Nonempty effective edits, reason and strictly increasing zero-based unresolved indices forming a nonempty proper subset |
+| Partial | Commit a safe independent portion. Preserve unresolved original intent for revision. | Effective edits (possibly empty), reason and strictly increasing zero-based unresolved indices forming a nonempty proper subset |
 | Return | Send the entire proposal back, retaining its identity, original context and operations. Leave the cell and version unchanged. | Reason only, with no effective edits or indices |
 
 Keep interpreted operations whole. The type must establish independence even when later edits depend on earlier ones. Preserve the original base, input order and interpreted edits. A snapshot diff cannot recover the author's intent. Never automatically resubmit.
@@ -53,7 +77,7 @@ This preference belongs to these implementations. Other types can define their o
 
 - [Duration](../../../experiments/resolutions/duration.md) opts into the freshness argument. It stores integer milliseconds and interprets sets and signed adjustments. Starting at 30 minutes, +15m and +10m produce separate targets of 45 and 40 minutes. The owner can require a fresh revision or select the incoming target. Equal targets are satisfied through an empty Apply.
 - [TagSet](../../../experiments/resolutions/tag-set.ts) opts into ordered interpretation. A bare input string means one tag, including any commas. An input such as `{"kind":"TagsChanged","add":["z","a"],"remove":["old"]}` becomes a removal and two ordered additions. A redundant add, a cancelled add or a remove and re-add of an original tag leaves membership unchanged. A duplicate add retains its place. Cancelling then re-adding a new tag gives it a fresh place. Preserve other committed tags, remove first, then fill free slots in submission order. Stored membership stays sorted. An overflow selects one Partial if a change fits, or a full Return if nothing fits or the whole proposal is atomic. Disabling reconciliation leaves concurrent decisions to a reviewer. A neutral Apply may have zero effective edits.
-- [String](../../../experiments/resolutions/string.md) keeps ordered Unicode edits and enforces the field’s editing unit. An ordinary conflict can favor incoming text. If a replacement removes the original target, String can preserve independent surrounding edits in a Partial and return the operations that lost their target. Only the selected resolution is eligible for automatic approval.
+- [String](../../../experiments/resolutions/string.md) keeps ordered Unicode edits and enforces the field’s editing unit. An ordinary conflict can favor incoming text. If a replacement removes the original target, String can resolve the displaced operation and apply independent surrounding edits. A separate blocked operation can still need revision. Only the selected resolution is eligible for automatic approval.
 
 The adapters demonstrate choices within the draft. They do not modify the signed Duration and TagSet builds. The [redesign checks](../../../test/redesign.test.ts) and [ordered membership tests](../../../test/tagset-ordered.test.ts) exercise these cases. [Integration tests](../../../test/resolutions.integration.mjs) cover pending approvals and the persisted result.
 

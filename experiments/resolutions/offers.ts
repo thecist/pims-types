@@ -5,8 +5,8 @@ export function apply<E>(effectiveEdits: readonly E[], label = 'Apply the propos
 }
 
 export function partial<E>(id:string, label:string, edits:readonly E[], held:number[], reason:string): Resolution<E> {
-  if (!edits.length || !held.length) throw new TypeError('A partial needs both portions.');
-  return {kind:'Partial', id, label, reason, effectiveEdits:[edits[0]!,...edits.slice(1)],
+  if (!held.length) throw new TypeError('A partial needs remaining work.');
+  return {kind:'Partial', id, label, reason, effectiveEdits:edits,
     unresolvedIndices:[held[0]!,...held.slice(1)]};
 }
 
