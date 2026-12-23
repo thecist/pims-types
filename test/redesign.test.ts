@@ -12,6 +12,30 @@ const remove = (tag:string):TagEdit=>({kind:'TagsChanged',add:[],remove:[tag]});
 const append = (text:string):Edit=>({kind:'append',text});
 const replace = (start:number,end:number,text:string):Edit=>({kind:'replace',start,end,text});
 
+// These are promises of the three adapters when configured to choose.
+// The general resolution contract still permits an explicit null selection.
+test('TYPE-08 always-resolve mode selects faithful outcomes for these three packages',()=>{
+  const enabled={autoResolveConflicts:true};
+  const target={milliseconds:1800000}, stale={baseIsCurrent:false};
+  const later=duration.interpret(target,'+15m',enabled);
+  const other=duration.interpret(target,'+10m',enabled);
+  const selected=(plan:{selectedId:string|null,resolutions:readonly {kind:string,id:string}[]})=>{
+    assert.equal(plan.resolutions.filter(o=>o.id===plan.selectedId).length,1);
+    return plan.resolutions.find(o=>o.id===plan.selectedId)?.kind;
+  };
+  assert.equal(selected(duration.merge(target,[later],[other],{...enabled,strategy:'latestSubmission'},stale)),'Apply');
+  assert.equal(selected(duration.merge(target,[later],[other],{...enabled,strategy:'requireLatestVersion'},stale)),'Return');
+  assert.equal(selected(duration.merge(target,[later],[later],enabled,stale)),'Apply');
+  const limited={...enabled,maxTags:2};
+  assert.equal(selected(tags.merge([], [add('x')],[add('a')],limited)),'Apply');
+  assert.equal(selected(tags.merge([], [add('x')],[add('z'),add('a')],limited)),'Partial');
+  assert.equal(selected(tags.merge([], [add('x')],[add('z'),add('a')],{...limited,atomic:true})),'Return');
+  const outer=replace(0,3,'Alex'),inner=replace(1,2,'i');
+  assert.equal(selected(string.merge('Sam',[outer],[replace(0,3,'Sue')],enabled)),'Apply');
+  assert.equal(selected(string.merge('Sam',[outer],[inner],enabled)),'Return');
+  assert.equal(selected(string.merge('Sam',[outer],[inner,append('!')],enabled)),'Partial');
+});
+
 test('DURATION-02 REVIEW-09 compare intended targets without combining the adjustments',()=>{
   const base={milliseconds:1800000},head={milliseconds:2700000};
   const settings={strategy:'latestSubmission',autoResolveConflicts:false} as const;

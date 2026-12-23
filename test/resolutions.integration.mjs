@@ -125,6 +125,9 @@ test('REVIEW-08/09 real resolution lists through signed fixtures, owner policies
   const identical=await field('Satisfied target','duration',all,strict,min(30));
   const staleEmpty=await field('Empty version','duration',all,{},min(30));
   const waitForReturn=await field('Review stale','duration','automatic',strict,min(30));
+  const onlyReturn=await field('One return','duration','automatic',{...strict,autoResolveConflicts:false},min(30));
+  const selectedReturn=await field('Selected return','duration','automatic',strict,min(30));
+  const recreated=await field('Recreated value','duration',all,strict,min(30));
   const millis=await field('Precise','duration',all,{maxMilliseconds:2000},ms(1000));
   const tags=await field('Tags','tag-set',all,{maxTags:2},[]);
   const safe=await field('Independent','tag-set','allowPartial',{},['bug']);
@@ -437,6 +440,85 @@ test('REVIEW-08/09 real resolution lists through signed fixtures, owner policies
     }
   });
 
+  await t.test('REVIEW-11 DURATION-03 a strict return cannot be bypassed by the owner in either mode',async()=>{
+    for (const id of [onlyReturn,selectedReturn]) {
+      await submit(id,proposal(1,'+15m'));
+      const p=proposal(1,'+10m');
+      const {preview,submission,decision}=await submit(id,p);
+      assert.equal(decision,null);
+      assert.deepEqual(submission.proposed.value,min(40));
+      assert.equal(preview.selectedId,id===onlyReturn?null:'return');
+      assert.deepEqual(preview.resolutions.map(r=>[r.kind,r.id]),[['Return','return']]);
+      const before=await snapshot();
+      for(const action of ['acceptProposed','keep','return','automatic']) await decide(id,p,2,action,{},400);
+      if(id===onlyReturn) await decide(id,p,2,'approve',{},409);
+      for (const action of ['reject','withdraw','approve']) {
+        await decide(id,p,2,action,{choiceId:'return'},400);
+        await decide(id,p,2,action,{target:min(40)},400);
+      }
+      await decide(id,p,2,'choose',{choiceId:'apply'},400);
+      await decide(id,p,2,'choose',{choiceId:'return'},403,reader);
+      await decide(id,p,1,'choose',{choiceId:'return'},409);
+      assert.deepEqual(await snapshot(),before);
+      const choose=()=>decide(id,p,2,'choose',{choiceId:'return'});
+      const receipt=await choose();
+      assert.equal(receipt.decision.outcome,'return');
+      assert.equal(receipt.decision.resolutionId,'return');
+      assert.equal(receipt.decision.version,undefined);
+      assert.deepEqual(receipt.submission.request,p);
+      const after=await snapshot();
+      assert.deepEqual(await choose(),receipt);
+      await decide(id,p,2,'acceptProposed',{},409);
+      assert.deepEqual(await snapshot(),after);
+      const cell=await read(id);
+      assert.equal(cell.version,2);
+      assert.deepEqual(cell.state.value,min(45));
+      await submit(id,{...p,revision:2,baseVersion:2,inputs:['40m']});
+      assert.deepEqual((await read(id)).state.value,min(40));
+    }
+  });
+
+  await t.test('REVIEW-11 presence changes cannot expose a legacy overwrite on a list field',async()=>{
+    const id=recreated;
+    const request=baseVersion=>({proposalId:randomUUID(),revision:1,baseVersion});
+    await submit(id,{...request(1),clear:true});
+    await submit(id,{...request(2),initialize:min(45)});
+    const p=proposal(1,'+10m');
+    const {preview}=await submit(id,p);
+    assert.equal(preview.kind,'NeedsReview');
+    assert.equal(preview.resolutions,undefined);
+    const before=await snapshot();
+    for (const action of ['acceptProposed','keep']) await decide(id,p,3,action,{},400);
+    await decide(id,p,3,'approve',{},409);
+    await decide(id,p,3,'choose',{choiceId:'apply'},400);
+    assert.deepEqual(await snapshot(),before);
+    assert.equal(preview.requiresFreshBase,true);
+    // There is no type merge across absence. The host can request a revision.
+    await decide(id,p,3,'return');
+    assert.deepEqual((await read(id)).state.value,min(45));
+    assert.equal((await read(id)).version,3);
+  });
+
+  await t.test('REVIEW-11 rejection and withdrawal close work without resolving or writing a value',async()=>{
+    for (const action of ['reject','withdraw']) {
+      const id=onlyReturn, p=proposal(1,'+5m');
+      const before=await read(id);
+      const {preview}=await submit(id,p);
+      assert.deepEqual(preview.resolutions.map(r=>r.kind),['Return']);
+      const {decision}=await decide(id,p,before.version,action);
+      assert.equal(decision.outcome,action);
+      assert.equal(decision.version,undefined);
+      assert.equal(decision.resolutionId,undefined);
+      const after=await read(id);
+      assert.deepEqual(after.state,before.state);
+      assert.deepEqual(after.history,before.history);
+      const closed=await snapshot();
+      await decide(id,p,before.version,'choose',{choiceId:'return'},409);
+      await submit(id,{...p,revision:2,baseVersion:before.version},409);
+      assert.deepEqual(await snapshot(),closed);
+    }
+  });
+
   await t.test('TAGSET-01 neutral changes satisfy without revival or outstanding edits, preserving history',async()=>{
     await submit(safe,proposal(1,batch([],['bug'])));
     const neutral=await submit(safe,proposal(1,batch([],['bug']),'bug'));
@@ -520,6 +602,8 @@ test('REVIEW-08/09 real resolution lists through signed fixtures, owner policies
     await decide(pairs,p,1,'choose',{choiceId:choice.id},409);
     await decide(pairs,p,2,'choose',{choiceId:choice.id},403,reader);
     await decide(pairs,p,2,'choose',{choiceId:'unoffered'},400);
+    await decide(pairs,p,2,'return',{},400);
+    await decide(pairs,p,2,'choose',{choiceId:'return'},400);
     assert.deepEqual(await snapshot(),before);
     const receipt=await decide(pairs,p,2,'choose',{choiceId:choice.id});
     assert.deepEqual(receipt.decision.unresolvedIndices,[2]);
@@ -667,6 +751,25 @@ test('REVIEW-08/09 real resolution lists through signed fixtures, owner policies
       await save(corrupt,400);
       assert.deepEqual(await readCopy(),empty);
     }
+    // HISTORY-01 REVIEW-11. Replay a closed receipt from before list aliases
+    // were retired. The original target and effective edits must still agree.
+    const archived=structuredClone(copy);
+    const old=archived.tables[0].rows[0].histories.find(h=>h.fieldId===time);
+    const accepted=old.proposals.find(p=>p.decision?.version===3).decision;
+    assert.equal(accepted.resolutionId,'apply');
+    accepted.request.action='acceptProposed';
+    delete accepted.request.choiceId;
+    delete accepted.resolutionId;
+    const mismatch=structuredClone(archived);
+    mismatch.tables[0].rows[0].histories.find(h=>h.fieldId===time)
+      .proposals.find(p=>p.decision?.version===3).decision.request.action='keep';
+    await save(mismatch,400);
+    assert.deepEqual(await readCopy(),empty);
+    const previous=await (await isolatedStore(t))(workspace,'previous',await reopen());
+    const previousOwner=await session(previous.app,'previous');
+    await request(previous.app,'POST','/v1/workspace/import',previousOwner,archived,201);
+    assert.deepEqual(await request(previous.app,'GET','/v1/workspace/export',previousOwner),archived);
+
     await save(copy,201);
     assert.deepEqual(await readCopy(),copy);
     assert.deepEqual((await request(dest.app,'GET',root+'/grants',account)).grants,[]);
