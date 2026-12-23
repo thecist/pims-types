@@ -4,6 +4,16 @@ A signed package opts into the new `merge` result with `"pimsMerge":"pims.resolu
 
 [TypeScript](contract.ts) · [Draft 2020-12 schema](result.schema.json) · [Replay checks](check.ts)
 
+## Version freshness
+
+The signed marker `"pimsMerge":"pims.resolutions.v2"` opts into the same resolution list and adds one required argument to the four-argument merge call.
+
+```ts
+merge(base, committedEdits, proposedEdits, settings, {baseIsCurrent})
+```
+
+The fifth argument contains exactly one boolean. The host derives it from the actual intervening cell versions in the reviewed history. An intervening version can have zero effective operations, so a false value with an empty log is valid. A true value requires an empty committed log. The first four arguments retain the [ordered request](../README.md) and contain no identity, grants or approval metadata. The caller cannot submit its own freshness flag. The older resolution marker and unmarked signed packages continue to receive four arguments. The type API version remains 2.0.0. Hosts without support for the new marker must reject it.
+
 ## One result per exact submitted revision
 
 ```json
@@ -37,7 +47,7 @@ A full Return retains every original operation. For this opt-in, the package's s
 
 ## Behaviors to try in the local adapters
 
-- [Duration](../../../experiments/resolutions/duration.ts) continues to combine independent adjustments. Start at 10 minutes, double it and submit a delayed +5 minutes. The order matters. The type leaves the choice open between a Return at 20 and applying the adjustment at 25.
+- [Duration](../../../experiments/resolutions/duration.md) opts into the freshness argument. It stores integer milliseconds and interprets sets and signed adjustments. Starting at 30 minutes, +15m and +10m produce separate targets of 45 and 40 minutes. The owner can require a fresh revision or select the incoming target. Equal targets are satisfied through an empty Apply.
 - [TagSet](../../../experiments/resolutions/tag-set.ts) opts into ordered interpretation. A bare input string means one tag, including any commas. An input such as `{"kind":"TagsChanged","add":["z","a"],"remove":["old"]}` becomes a removal and two ordered additions. A redundant add, a cancelled add or a remove and re-add of an original tag leaves membership unchanged. A duplicate add retains its place. Cancelling then re-adding a new tag gives it a fresh place. Preserve other committed tags, remove first, then fill free slots in submission order. Stored membership stays sorted. An overflow selects one Partial if a change fits, or a full Return if nothing fits or the whole proposal is atomic. Disabling reconciliation leaves concurrent decisions to a reviewer. A neutral Apply may have zero effective edits.
 - [String](../../../experiments/resolutions/string.md) keeps ordered Unicode edits and enforces the field’s editing unit. An ordinary conflict can favor incoming text. If a replacement removes the original target, String can preserve independent surrounding edits in a Partial and return the operations that lost their target. Only the selected resolution is eligible for automatic approval.
 

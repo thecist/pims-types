@@ -6,7 +6,9 @@ This collection owns the Duration and TagSet implementations, the public signing
 
 ## Test the revised merge contract locally
 
-The [resolution list draft](contracts/v2/resolutions/README.md) adds explicit selection, partial choices and full return. The [three adapters](experiments/resolutions) run separately from the original API 2 builds. `npm test` stages both sets and runs the contract and type tests. This does not sign or publish a release.
+The [resolution list draft](contracts/v2/resolutions/README.md) adds explicit selection, partial choices and full return. The [three draft implementations](experiments/resolutions) run separately from the original API 2 builds. `npm test` stages both sets and runs the contract and type tests. This does not sign or publish a release.
+
+The local [Duration draft](experiments/resolutions/duration.md) records integer milliseconds and reconciles the author’s original target. Its signed merge marker requires a host that supplies version freshness. The published 2.0.0 Duration build continues to use seconds.
 
 To exercise signed test packages, use compatible sibling checkouts of PIMS, built pims-cli and pims-renderers, with their dependencies installed. Optionally set `PIMS_TEST_HOST`, `PIMS_TEST_CLI` and `PIMS_TEST_RENDERERS` to those directories. Point `PIMS_TEST_DATABASE_URL` at a disposable PostgreSQL database, then run `npm run test:resolutions:integration`. The suite generates fresh signing identities for its temporary fixtures. It checks actual pins, denied actions, private receipts, approved changes, replay and restore. Never use these identities in an interactive installation.
 
