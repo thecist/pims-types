@@ -29,6 +29,18 @@ test('TYPE-03 STRING-13 signed recovery checks a crossing overlap without replay
     assert.equal(choice.kind,'Partial');
     assert.deepEqual(choice.unresolvedIndices,[index]);
     assert.equal(choice.effectiveEdits.length,63);
+    // A later, smaller edit can still fit. Keep the same priority without
+    // reprocessing every fixed-width replacement on the way to that edit.
+    const shifted=Math.min(index,62);
+    const mixed=[replace(1,3,'1'),...Array.from({length:61},(_,i)=>replace(4+i,5+i,'Q')),append('?')];
+    mixed.splice(shifted,0,append('!!!!'));
+    const more=[args[0],log,mixed,args[3]];
+    const other=types.run(pins.string,'merge',...more);
+    assert.deepEqual(other,directString.merge(...more));
+    const picked=other.resolutions.find(o=>o.id===other.selectedId);
+    assert.equal(picked.kind,'Partial');
+    assert.deepEqual(picked.unresolvedIndices,[shifted]);
+    assert.deepEqual(picked.effectiveEdits.at(-1),append('?'));
   }
 });
 

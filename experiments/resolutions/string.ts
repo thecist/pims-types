@@ -207,20 +207,19 @@ function recover(base:string,log:readonly Edit[],edits:NonEmpty<Edit>,steps:Step
   const direction=total<min?-1:1;
   let size=total;
   for (const d of delta.values()) if (direction*d>0) size-=d;
-  for (const [group,d] of delta) {
-    if (direction*d<=0) continue;
-    if (direction===1 ? size+d>max : size+d<min) excluded.add(group);
-    else size+=d;
+  function allocate(space:number) {
+    for (const [group,d] of delta) {
+      if (direction*d<=0) continue;
+      if (direction===1 ? space+d>max : space+d<min) excluded.add(group);
+      else {
+        excluded.delete(group);
+        space+=d;
+      }
+    }
+    return space;
   }
+  size=allocate(size);
   let fit=candidate(true);
-  // If the only excluded group was last in line for space, all higher
-  // priority work has already been checked together on the real head.
-  // Reinstating it would reproduce the failed full merge, even if an
-  // overlap changed the predicted cost. Avoid one replay per kept edit.
-  if (fit && excluded.size===1 && fit.held.length) {
-    const lastCost=[...delta].findLast(([,d])=>direction*d>0);
-    if (lastCost && excluded.has(lastCost[0])) return {...fit,reason};
-  }
   if (!fit && splits.size) {
     omitSplits();
     fit=candidate();
@@ -233,8 +232,21 @@ function recover(base:string,log:readonly Edit[],edits:NonEmpty<Edit>,steps:Step
     return {...fit,reason};
   }
 
-  // A concurrent overlap may have changed widths or grapheme boundaries.
-  // Recheck whole groups against the real head without enumerating subsets.
+  // A crossing overlap can change how much space an earlier edit freed.
+  // Measure the neutral and freeing groups together, then allocate again
+  // in submission order. A later, smaller insertion may still fit.
+  for (const [group,d] of delta) if (direction*d>0) excluded.add(group);
+  const reserved=candidate();
+  if (reserved) {
+    const actual=allocate(sizeAfter(headSize,reserved.ops));
+    const retry=candidate();
+    if (retry && sizeAfter(headSize,retry.ops)===actual &&
+        !retry.held.some(i=>steps[i]!.group.crossing && !steps[i]!.group.loss)) {
+      return {...retry,reason};
+    }
+  }
+  // For changed widths or boundaries that still prevent a batch replay,
+  // recheck whole groups without enumerating subsets.
   for (const group of delta.keys()) excluded.add(group);
   let best=candidate();
   for (const freeing of [true,false]) {
