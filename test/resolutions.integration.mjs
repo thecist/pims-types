@@ -19,6 +19,18 @@ test('TYPE-03 STRING-13 signed recovery checks a crossing overlap without replay
   const {pins,types}=await fixture(t,['string'],{string:'pims.resolutions.v1'});
   const replace=(start,end,text)=>({kind:'replace',start,end,text});
   const log=[replace(0,2,'xyzz'),append('aaa')];
+  // The original 2-character span now covers 4 characters. A replacement
+  // with 3 characters looks like growth on the base but releases a slot.
+  const shrink=[replace(1,3,'111'),...Array.from({length:62},(_,i)=>replace(4+i,5+i,'Q')),append('!!!!')];
+  for (const useGraphemeClusters of [false,true]) {
+    const args=['a'.repeat(65000),log,shrink,{autoResolveConflicts:true,useGraphemeClusters,maxLength:65005}];
+    const plan=types.run(pins.string,'merge',...args);
+    assert.deepEqual(plan,directString.merge(...args));
+    const picked=plan.resolutions.find(o=>o.id===plan.selectedId);
+    assert.equal(picked.kind,'Partial');
+    assert.deepEqual(picked.unresolvedIndices,[63]);
+    assert.equal(picked.effectiveEdits.length,63);
+  }
   for (const [index,useGraphemeClusters] of [[63,false],[31,true],[0,false]]) {
     const ops=[replace(1,3,'1'),...Array.from({length:62},(_,i)=>replace(4+i,5+i,'Q'))];
     ops.splice(index,0,append('!!!!!'));
