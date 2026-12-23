@@ -502,6 +502,19 @@ test('REVIEW-12 STRING-12/13 a resolved target needs no replay edit to return on
   assert.equal(batch.selected?.kind,'Return','every operation is blocked');
 });
 
+test('STRING-12/13 a surviving append must fit the current head even at the full code point limit',()=>{
+  for(const n of [65535,65536]){
+    const base='abcdn'+'x'.repeat(n-5);
+    const edits=[cut(1,3),append('!')] as const;
+    const {selected,chosen}=resolveText(base,[replace(0,4,'Q')],edits,{maxLength:n});
+    assert.equal(selected?.kind,'Apply');
+    assert.deepEqual(chosen?.remaining,[]);
+    assert.equal(chosen?.value,'Q'+base.slice(4)+'!');
+    assert.deepEqual(selected?.effectiveEdits,[append('!')]);
+    assert.throws(()=>string.merge(base,[],[append('!')],{maxLength:n}));
+  }
+});
+
 test('STRING-13 REVIEW-12 identical growth on both branches needs no second allocation',()=>{
   const same=replace(0,1,'AAAA'),cap=replace(4,5,'B'),q=append('?');
   const head=[same,append('!')] as const;
