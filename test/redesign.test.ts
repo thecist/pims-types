@@ -12,19 +12,16 @@ const remove = (tag:string):TagEdit=>({kind:'TagsChanged',add:[],remove:[tag]});
 const append = (text:string):Edit=>({kind:'append',text});
 const replace = (start:number,end:number,text:string):Edit=>({kind:'replace',start,end,text});
 
-test('REVIEW-09 Duration leaves a multiplied head and an adjustment for explicit review',()=>{
-  const base={seconds:600}, head={seconds:1200};
-  const committed=[duration.interpret(base,'*2',{})], proposal=[duration.interpret(base,'+5m',{})] as const;
-  const plan=duration.merge(base,committed,proposal,{});
+test('DURATION-02 REVIEW-09 compare intended targets without combining the adjustments',()=>{
+  const base={milliseconds:1800000},head={milliseconds:2700000};
+  const settings={strategy:'latestSubmission',autoResolveConflicts:false} as const;
+  const committedEdits=[duration.interpret(base,'+15m',settings)];
+  const proposedEdits=[duration.interpret(base,'+10m',settings)] as const;
+  const plan=duration.merge(base,committedEdits,proposedEdits,settings,{baseIsCurrent:false});
   assert.equal(plan.selectedId,null);
-  const checked=checkResolutionTransition(duration,{base,committedEdits:committed,proposedEdits:proposal,settings:{}},head,plan);
-  assert.deepEqual(checked.options.map(o=>o.value.seconds).sort(),[1200,1500]);
-  assert.deepEqual(checked.options.find(o=>o.value.seconds===1200)?.remaining,proposal);
-  const combined=duration.merge(base,proposal,proposal,{});
-  assert.equal(combined.resolutions.find(o=>o.id===combined.selectedId)?.kind,'Apply');
-  const limited=duration.merge(base,proposal,proposal,{maxSeconds:900});
-  assert.equal(limited.resolutions.find(o=>o.id===limited.selectedId)?.kind,'Return');
-  assert.equal(duration.merge(base,proposal,proposal,{autoResolveConflicts:false}).selectedId,null);
+  const checked=checkResolutionTransition(duration,{base,committedEdits,proposedEdits,settings},head,plan);
+  assert.deepEqual(checked.options.map(o=>o.value.milliseconds).sort(),[2400000,2700000]);
+  assert.deepEqual(checked.options.find(o=>o.value.milliseconds===2700000)?.remaining,proposedEdits);
 });
 
 test('TAGSET-02 REVIEW-08/09 one ordered partial keeps committed tags and uses space freed by a removal',()=>{
@@ -39,7 +36,7 @@ test('TAGSET-02 REVIEW-08/09 one ordered partial keeps committed tags and uses s
 
 test('TYPE-04 resolution preferences cannot mask malformed settings',()=>{
   const bad={autoResolveConflicts:'false' as unknown as boolean};
-  assert.throws(()=>duration.merge({seconds:0},[],[duration.interpret({seconds:0},'+1m',{})],bad));
+  assert.throws(()=>duration.merge({milliseconds:0},[],[duration.interpret({milliseconds:0},'+1m',{})],bad,{baseIsCurrent:true}));
   assert.throws(()=>tags.merge([],[],[add('tag')],bad));
   assert.throws(()=>string.merge('',[],[append('a')],bad));
 });

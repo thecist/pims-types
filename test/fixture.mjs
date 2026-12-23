@@ -21,8 +21,9 @@ const { pack } = createRequire(join(host, 'package.json'))('tar-stream');
 async function bundleFor(dir, type, format) {
   const tar = pack();
   const bytes = buffer(tar);
-  // Exercise operator pin matching for the two known editors using fresh test identities.
-  const version = format && ['duration','tag-set'].includes(type) ? '2.0.0' : '0.0.0';
+  // Milliseconds use a distinct, test-only pin. Never register them as the
+  // reviewed seconds editor, even in the disposable integration catalog.
+  const version = format && type==='tag-set' ? '2.0.0' : '0.0.0';
   const metadata = { name: '@fixture/'+type, type: 'module', exports: './index.js', version };
   if (format) metadata.pimsMerge = format;
   if (format && type === 'tag-set') metadata.pimsInterpret = 'pims.operations.v1';
@@ -45,7 +46,7 @@ export async function fixture(t, names=['string'], format) {
   const sources = [], pins = {};
   for (const name of names) {
     const dir = mkdtempSync(join(root,'fixture-'));
-    const {pin,file} = await bundleFor(dir,name,format);
+    const {pin,file} = await bundleFor(dir,name,typeof format==='object'?format[name]:format);
     sources.push([file,dir]);
     pins[name]=pin;
   }

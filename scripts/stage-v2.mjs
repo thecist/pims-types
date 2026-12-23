@@ -1,5 +1,5 @@
 // Flat, self-contained API 2 modules, sharing the original value semantics.
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, unlinkSync, existsSync, writeFileSync } from 'node:fs';
 for (const name of ['duration', 'tag-set', 'string']) {
   const dest = 'dist/api2/' + name;
   mkdirSync(dest, { recursive: true });
@@ -21,6 +21,12 @@ for (const name of ['duration', 'tag-set', 'string']) {
   mkdirSync(draft, { recursive:true });
   for (const file of ['index', 'contract', 'value', 'value-contract']) {
     const target = file === 'index' ? 'base' : file;
+    // Do not ship a second, seconds-based implementation in the new draft.
+    if (name === 'duration' && file !== 'contract') {
+      const legacy = draft + '/' + target + '.js';
+      if (existsSync(legacy)) unlinkSync(legacy);
+      continue;
+    }
     writeFileSync(draft + '/' + target + '.js',readFileSync(dest + '/' + file + '.js'));
   }
   const extra = name === 'string' ? ['graphemes','unicode-grapheme-data'] : [];
@@ -28,6 +34,7 @@ for (const name of ['duration', 'tag-set', 'string']) {
     const source = readFileSync('dist/experiments/resolutions/' + file + '.js','utf8');
     const output = file === name ? 'index' : file;
     writeFileSync(draft + '/' + output + '.js',source
+      .replaceAll('../../contracts/v2/contract.js','./contract.js')
       .replaceAll('../v2/' + name + '.js','./base.js')
       .replaceAll('../../types/' + name + '.js','./value.js'));
   }

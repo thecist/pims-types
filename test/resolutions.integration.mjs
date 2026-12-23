@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { fixture,isolatedStore,request,session } from './fixture.mjs';
-import { mergeFormat } from '../dist/contracts/v2/resolutions/contract.js';
+import { mergeFormat, versionedMergeFormat } from '../dist/contracts/v2/resolutions/contract.js';
 import directString from '../dist/resolutions/string/index.js';
 
 const proposal = (baseVersion,...inputs)=>({proposalId:randomUUID(),revision:1,baseVersion,inputs});
@@ -24,16 +24,18 @@ test('TYPE-02/04 only marked packages use the local draft and both schemas agree
 
 test('REVIEW-08/09 real resolution lists through signed fixtures, owner policies and restore',async t=>{
   assert.ok(process.env.PIMS_TEST_DATABASE_URL,'Supply a disposable test database');
-  const {pins,types,reopen}=await fixture(t,['duration','tag-set','string'],mergeFormat);
-  assert.ok(types.receipt.packages.every(p=>p.mergeFormat===mergeFormat));
+  const formats={duration:versionedMergeFormat,'tag-set':mergeFormat,string:mergeFormat};
+  const {pins,types,reopen}=await fixture(t,Object.keys(formats),formats);
+  for(const p of types.receipt.packages)assert.equal(p.mergeFormat,formats[p.name]);
   await t.test('RENDER-01 the actual catalog still requires exact operator pins for known editors',async()=>{
     const {editableReleases}=await import(pathToFileURL(resolve(
       process.env.PIMS_TEST_RENDERERS || '../pims-renderers','table/editors.js')).href);
     const catalog=types.receipt.packages;
     assert.deepEqual(editableReleases(catalog),[]);
-    const registered=['duration','tag-set'].map(editor=>({...pins[editor],editor}));
+    assert.throws(()=>editableReleases(catalog,[{...pins.duration,editor:'duration'}]));
+    const registered=[{...pins['tag-set'],editor:'tag-set'}];
     const editable=editableReleases(catalog,registered);
-    assert.deepEqual(editable.map(p=>p.name).sort(),['duration','tag-set']);
+    assert.deepEqual(editable.map(p=>p.name),['tag-set']);
     assert.ok(editable.every(p=>p.mergeFormat===mergeFormat));
     assert.deepEqual(editableReleases(catalog.map(p=>({...p,digest:'sha256:'+'0'.repeat(64)})),registered),[]);
   });
@@ -115,7 +117,15 @@ test('REVIEW-08/09 real resolution lists through signed fixtures, owner policies
     return id;
   }
   const text={maxLength:3,autoResolveConflicts:true};
-  const time=await field('Minutes','duration',all,{}, {seconds:600});
+  const ms=milliseconds=>({milliseconds}),min=n=>ms(n*60000);
+  const latest={strategy:'latestSubmission'},strict={strategy:'requireLatestVersion'};
+  const time=await field('Minutes','duration',all,{...latest,autoResolveConflicts:false},min(10));
+  const delayed=await field('Delayed target','duration',all,latest,min(30));
+  const required=await field('Current version','duration',all,strict,min(30));
+  const identical=await field('Satisfied target','duration',all,strict,min(30));
+  const staleEmpty=await field('Empty version','duration',all,{},min(30));
+  const waitForReturn=await field('Review stale','duration','automatic',strict,min(30));
+  const millis=await field('Precise','duration',all,{maxMilliseconds:2000},ms(1000));
   const tags=await field('Tags','tag-set',all,{maxTags:2},[]);
   const safe=await field('Independent','tag-set','allowPartial',{},['bug']);
   const auto=await field('Automatic','string',all,text,'ab');
@@ -333,14 +343,14 @@ test('REVIEW-08/09 real resolution lists through signed fixtures, owner policies
     assert.equal((await read(accent)).state.value,'Cafe\u0301');
   });
 
-  await t.test('Duration null selection never defaults to the first offered option',async()=>{
-    await submit(time,proposal(1,'*2'));
+  await t.test('DURATION-02/03 REVIEW-09 null selection never defaults to the first offered option',async()=>{
+    await submit(time,proposal(1,'20m'));
     const p=proposal(1,'+5m'), r=await submit(time,p);
     assert.equal(r.preview.selectedId,null);
     assert.equal(r.preview.kind,'NeedsReview');
     assert.equal(r.preview.resolutions[0].kind,'Return');
     assert.equal(r.decision,null);
-    assert.equal((await read(time)).state.value.seconds,1200);
+    assert.deepEqual((await read(time)).state.value,min(20));
     const before=await snapshot();
     for (const [action,extra,code] of [['approve',{},409],['choose',{choiceId:'unknown'},400],
       ['choose',{choiceId:'apply',effectiveEdits:[]},400],['choose',{choiceId:'apply',target:0},400]]) {
@@ -353,7 +363,78 @@ test('REVIEW-08/09 real resolution lists through signed fixtures, owner policies
     const receipt=await decide(time,p,2,'choose',{choiceId:'apply'});
     assert.equal(receipt.decision.resolutionId,'apply');
     assert.deepEqual(await decide(time,p,2,'choose',{choiceId:'apply'}),receipt);
-    assert.equal((await read(time)).state.value.seconds,1500);
+    assert.deepEqual((await read(time)).state.value,min(15));
+  });
+
+  await t.test('DURATION-01 TYPE-04 precise inputs, invalid intent and out-of-range batches leave no write',async()=>{
+    const before=await snapshot();
+    for(const x of ['*2','/3','+20%','0.0001s','-2s','3s',{kind:'SecondsSet',seconds:1}]){
+      await submit(millis,proposal(1,x),400);
+    }
+    await submit(millis,proposal(1,'+1.001s','-1s'),400);
+    await submit(millis,proposal(1,'+1ms'),403,reader);
+    await call('POST','/rows',{values:{[millis]:{seconds:1}}},400);
+    await call('POST','/fields',{name:'Invalid',binding:{pin:pins.duration,required:false,
+      settings:{maxSeconds:10},approval:'automatic'}},400);
+    assert.deepEqual(await snapshot(),before);
+    await submit(millis,proposal(1,'1.001s','+250ms','-0.5s'));
+    assert.deepEqual((await read(millis)).state.value,ms(751));
+  });
+
+  await t.test('DURATION-02 HISTORY-02 ordered original inputs from v1 and effective target at v4',async()=>{
+    await submit(delayed,proposal(1,'+15m'));
+    await submit(delayed,proposal(2,'+15m'));
+    const p=proposal(1,'add(15m)','-5m');
+    const done=await submit(delayed,p);
+    assert.deepEqual(done.submission.request,p);
+    assert.deepEqual(done.submission.base.value,min(30));
+    assert.deepEqual(done.submission.edits,[{kind:'adjust',milliseconds:900000},{kind:'adjust',milliseconds:-300000}]);
+    assert.deepEqual(await submit(delayed,p),done);
+    const cell=await read(delayed);
+    assert.equal(cell.version,4);
+    assert.deepEqual(cell.history.map(h=>h.state.value),[30,45,60,40].map(min));
+    assert.deepEqual(cell.history.at(-1).effectiveEdits,[{kind:'set',milliseconds:2400000}]);
+  });
+
+  await t.test('DURATION-03 REVIEW-08 an empty Apply is a version even if it added no edits',async()=>{
+    await submit(identical,proposal(1,'45m'));
+    const same=await submit(identical,proposal(1,'+15m'));
+    assert.equal(same.decision.outcome,'applied');
+    assert.equal(same.decision.version,3);
+    assert.deepEqual((await read(identical)).history.at(-1).effectiveEdits,[]);
+    await submit(staleEmpty,proposal(1,'30m'));
+    const old=proposal(1,'+10m');
+    const back=await submit(staleEmpty,old);
+    assert.equal(back.decision.outcome,'return');
+    assert.deepEqual(await submit(staleEmpty,old),back);
+    assert.equal((await read(staleEmpty)).version,2);
+    await submit(staleEmpty,{...old,revision:2,baseVersion:2});
+    assert.deepEqual((await read(staleEmpty)).state.value,min(40));
+  });
+
+  await t.test('DURATION-03 REVIEW-03/09 explicit revision and independent approval for stale proposals',async()=>{
+    for(const id of [required,waitForReturn]){
+      await submit(id,proposal(1,'+15m'));
+      const p=proposal(1,'+10m');
+      const response=await submit(id,p);
+      if(id===required)assert.equal(response.decision.outcome,'return');
+      else {
+        assert.equal(response.decision,null);
+        assert.equal(response.preview.selectedId,'return');
+        assert.deepEqual(response.preview.resolutions.map(r=>r.kind),['Return']);
+        const before=await snapshot();
+        await decide(id,p,2,'choose',{choiceId:'apply'},400);
+        await decide(id,p,2,'approve',{},403,reader);
+        await decide(id,p,1,'approve',{},409);
+        assert.deepEqual(await snapshot(),before);
+        await decide(id,p,2,'approve');
+      }
+      const cell=await read(id);
+      assert.equal(cell.version,2);
+      assert.deepEqual(cell.state.value,min(45));
+      await submit(id,{...p,revision:2,baseVersion:2,inputs:['40m']});
+      assert.deepEqual((await read(id)).state.value,min(40));
+    }
   });
 
   await t.test('TAGSET-01 neutral changes satisfy without revival or outstanding edits, preserving history',async()=>{
@@ -570,6 +651,19 @@ test('REVIEW-08/09 real resolution lists through signed fixtures, owner policies
       const corrupt=structuredClone(copy);
       const cell=corrupt.tables[0].rows[0].histories.find(h=>h.fieldId===tags);
       alter(cell.proposals.find(p=>p.decision?.outcome==='partial').submission);
+      await save(corrupt,400);
+      assert.deepEqual(await readCopy(),empty);
+    }
+    // Changing v1 to v2 cannot be detected from value equality alone.
+    // It would turn an automatic Return into an Apply on a fresh base.
+    for(const alter of [
+      s=>s.request.baseVersion=2,
+      s=>s.edits[0]={kind:'MinutesAdded',minutes:10},
+      s=>s.request.inputs[0]='*2'
+    ]){
+      const corrupt=structuredClone(copy);
+      const cell=corrupt.tables[0].rows[0].histories.find(h=>h.fieldId===staleEmpty);
+      alter(cell.proposals.find(p=>p.decision?.outcome==='return').submission);
       await save(corrupt,400);
       assert.deepEqual(await readCopy(),empty);
     }
