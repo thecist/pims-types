@@ -26,8 +26,8 @@ type Loss='removed'|'replaced';
 type Group={loss?:Loss};
 type Step={start:number;end:number;after:number;offset:number;group:Group};
 
-// Follow an original selection through committed shifts. Keep ties, shared
-// endpoints and partial overlaps in the ordinary range reconciler.
+// Follow an original selection through committed shifts. A proper subrange
+// can share either endpoint. Ties and crossing overlaps keep the range policy.
 function vanished(start:number,end:number,log:readonly Edit[]):Loss|undefined {
   for (const e of log) {
     if (e.kind==='append') continue;
@@ -38,7 +38,8 @@ function vanished(start:number,end:number,log:readonly Edit[]):Loss|undefined {
       start+=delta;
       end+=delta;
     } else if (a<end) {
-      if (a<start && end<b) return e.kind==='delete'?'removed':'replaced';
+      // The overlap checks above exclude insertions at the two outer gaps.
+      if (a<=start && end<=b && (a<start || end<b)) return e.kind==='delete'?'removed':'replaced';
       // A preceding tie or overlap does not decide this case. Continue to
       // look for a later operation enclosing the entire affected region.
       start=Math.min(start,a);

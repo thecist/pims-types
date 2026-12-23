@@ -141,6 +141,17 @@ test('REVIEW-08/09 real resolution lists through signed fixtures, owner policies
   const explicit=await field('Explicit review','string',{automatic:['Apply','Return']},clusters,'Sam');
   const newer=await field('New base','string',all,clusters,'Sam');
   const pasted=await field('Paste','string',all,clusters,words);
+  const edgeField=(label,policy=all,cfg=clusters)=>field(label,'string',policy,cfg,'Sam Lee');
+  const edges=[];
+  for (const [label,edit] of [['Start',change(0,3,'Sue')],['Inside',change(1,3,'ue')],['End',change(4,7,'Sue')]]) {
+    edges.push({edit,first:await edgeField(label),last:await edgeField(label+' reverse')});
+  }
+  const suffix=await edgeField('Suffix'),suffixFirst=await edgeField('Suffix first');
+  const noReturn=await edgeField('Manual return','automatic');
+  const noPartial=await edgeField('Manual partial',{automatic:['Apply','Return']});
+  const noSelection=await edgeField('No selection',all,{autoResolveConflicts:false});
+  const equalRange=await edgeField('Equal range');
+  const crossing=await field('Crossing','string',all,clusters,'Sam Lee!Z');
   const row=await call('POST','/rows',{values},201);
   const path=id=>'/rows/'+row.id+'/cells/'+id;
   const read=(id,token)=>call('GET',path(id),undefined,200,token);
@@ -251,6 +262,58 @@ test('REVIEW-08/09 real resolution lists through signed fixtures, owner policies
     assert.deepEqual(await snapshot(),before);
     await decide(explicit,p,2,'choose',{choiceId:selected.id});
     assert.equal((await read(explicit)).state.value,'Alex!');
+  });
+
+  await t.test('STRING-10/11 shared edges in either order, separate suffix, fresh and crossing edits',async()=>{
+    const outer=change(0,7,'Alex'),start=change(0,3,'Sue');
+    const run=async(id,committed,incoming,outcome,expected)=>{
+      await submit(id,proposal(1,...committed));
+      const done=await submit(id,proposal(1,...incoming));
+      assert.equal(done.decision.outcome,outcome);
+      assert.deepEqual(done.submission.edits,incoming);
+      const cell=await read(id);
+      assert.equal(cell.version,outcome==='return'?2:3);
+      assert.equal(cell.state.value,expected);
+      return done;
+    };
+    for (const {edit,first,last} of edges) {
+      await run(first,[outer],[edit],'return','Alex');
+      await run(last,[edit],[outer],'applied','Alex');
+    }
+    const withBang=[start,append('!')];
+    const part=await run(suffix,[outer],withBang,'partial','Alex!');
+    assert.deepEqual(part.decision.unresolvedIndices,[0]);
+    await run(suffixFirst,withBang,[outer],'applied','Alex!');
+    await run(equalRange,[outer],[change(0,7,'Sue')],'applied','Sue');
+    await run(crossing,[outer],[change(2,9,'Jim')],'applied','AlJim');
+    const fresh=await submit(edges[0].first,proposal(2,start));
+    assert.equal(fresh.submission.base.value,'Alex');
+    assert.equal((await read(edges[0].first)).state.value,'Suex');
+  });
+
+  await t.test('STRING-11 REVIEW-09 a valid offset alternative never substitutes for a blocked or absent selection',async()=>{
+    for(const [id,expected,ending] of [[noReturn,'Return',''],[noPartial,'Partial','!'],[noSelection,null,'']]) {
+      await submit(id,proposal(1,change(0,7,'Alex')));
+      const p=proposal(1,change(0,3,'Sue'),...(ending?[append(ending)]:[]));
+      const {decision,preview}=await submit(id,p);
+      assert.equal(decision,null);
+      const selected=preview.resolutions.find(r=>r.id===preview.selectedId);
+      if (!expected) assert.equal(preview.selectedId,null);
+      else assert.equal(selected.kind,expected);
+      const alternative=preview.resolutions.find(r=>r.kind==='Apply');
+      assert.equal(alternative.candidate.value,'Suex'+ending);
+      assert.notEqual(preview.selectedId,alternative.id);
+      if(ending) assert.equal(selected.candidate.value,'Alex!');
+      assert.equal((await read(id)).state.value,'Alex');
+      const before=await snapshot();
+      await decide(id,p,1,'choose',{choiceId:alternative.id},409);
+      await decide(id,p,2,'choose',{choiceId:alternative.id},403,reader);
+      assert.deepEqual(await snapshot(),before);
+      const chosen=ending?selected:alternative;
+      const receipt=await decide(id,p,2,'choose',{choiceId:chosen.id});
+      assert.equal(receipt.decision.resolutionId,chosen.id);
+      assert.equal((await read(id)).state.value,ending?'Alex!':'Suex');
+    }
   });
 
   await t.test('STRING-06 reject invalid settings and interior positions without a write, retain newly attached marks',async()=>{
