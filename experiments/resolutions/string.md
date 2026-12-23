@@ -33,13 +33,18 @@ A positional insertion stays relative to the edited draft. An append follows the
 | Sam | Replace the name with Alex | Replace [1,2) with i, then append ! | Partial produces Alex! and retains the old letter edit for revision. |
 | Sam | Replace [1,2) with i, then append ! | Replace [0,3) with Alex | Apply produces Alex! and keeps the separate punctuation. |
 | Alex | No change | Replace [1,2) with i, then append ! | Apply produces Aiex! because the author saw Alex. |
+| Sam Lee | Replace [0,7) with Alex | Replace [0,3) with Sue | Return keeps Alex. An explicit reviewer can choose Suex. |
+| Sam Lee | Replace [0,7) with Alex | Replace [1,3) with ue | Return keeps Alex. The author saw the same draft, Sue Lee. |
+| Sam Lee | Replace [0,7) with Alex | Replace [4,7) with Sue | Return keeps Alex at the other shared edge too. |
+| Sam Lee | Replace [0,7) with Alex | Replace [0,3) with Sue, then append ! | Partial produces Alex! in this order. The reverse order produces Alex! through Apply. |
+| Alex | No change | Replace [0,3) with Sue | A fresh edit of Ale produces Suex. |
 | Meet Sam Lee today | Replace [5,12) with Alex | Replace [6,7) with i, insert ) at 12, then ( at 5 | Partial produces Meet (Alex) today. |
 | Meet Sam Lee today | Replace [5,12) with Alex | Paste (Sim Lee) over [5,12) | An equal-range replacement produces Meet (Sim Lee) today. |
 | Sam | Change the middle letter to i | Replace [0,3) with Alex | Apply the whole replacement, producing Alex. |
 | Sam | Prepend Z | Replace [1,2) with i | Apply the moved edit, producing ZSim. |
 | Sam | Replace [1,2) with b | Replace [1,2) with i | Apply the incoming replacement, producing Sim. |
 
-String traces each edit through its author's earlier operations and the changes since their common base. If the original target was strictly inside an earlier replacement or removal, String protects the new contents. An edit to a surviving target follows it. Exact ties, shared endpoints and partial overlaps retain the ordered range transform. No language or word boundaries enter the decision.
+String traces each edit through its author's earlier operations and the changes since their common base. When a replacement or removal covers the original target and extends beyond it on at least one side, the old edit loses its target. The ranges may share a start or an end. A separate insertion at either boundary still sits outside the selection. An edit to surviving text follows it. Exact ties and overlaps that cross a boundary retain the ordered range transform. No language or word boundaries enter the decision.
 
 When a target disappears, the draft can select a Partial for independent text on either side, including positional insertions. Edits that change the same local output stay together, so deleting an inserted prefix together with the disputed text cannot accidentally preserve that prefix. The original proposal and actual merged value must satisfy the field limits. If nothing independent can be applied safely, the draft selects Return. A valid alternative using the old offset or the surviving gap remains available to an explicit reviewer. With automatic conflict resolution off, the type leaves the conflicting choice to a reviewer.
 

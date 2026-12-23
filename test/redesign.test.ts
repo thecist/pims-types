@@ -219,6 +219,75 @@ test('STRING-09 an edit cancelled together with a lost target cannot survive on 
   assert.deepEqual(reordered.chosen?.remaining,mixed);
 });
 
+test('STRING-10/11 REVIEW-09 a proper subrange follows the original target even at either edge',()=>{
+  const outer=[replace(0,7,'Alex')] as const;
+  for(const [edit,alternative] of [
+    [replace(0,3,'Sue'),'Suex'], [replace(1,3,'ue'),'Auex'], [replace(4,7,'Sue'),'AlexSue']
+  ] as const) {
+    const base='Sam Lee', batch=[edit] as const;
+    const normal=resolveText(base,outer,batch);
+    assert.equal(normal.chosen?.value,'Alex');
+    assert.equal(normal.selected?.kind,'Return');
+    assert.deepEqual(normal.chosen?.remaining,batch);
+    const offered=normal.options.find(o=>o.value===alternative);
+    assert.ok(offered);
+    assert.notEqual(offered.id,normal.result.selectedId);
+    const reverse=resolveText(base,batch,outer);
+    assert.equal(reverse.chosen?.value,'Alex');
+    assert.equal(reverse.selected?.kind,'Apply');
+    const retyped=[cut(0,7),insertAt(0,'Alex')] as const;
+    assert.equal(resolveText(base,retyped,batch).chosen?.value,'Alex');
+    assert.equal(resolveText(base,batch,retyped).chosen?.value,'Alex');
+    assert.equal(resolveText(base,retyped,[edit,append('!')]).chosen?.value,'Alex!');
+    const manual=resolveText(base,outer,batch,{autoResolveConflicts:false});
+    assert.equal(manual.selected,null);
+    assert.deepEqual(manual.options,normal.options);
+    const [first,second,...others]=normal.result.resolutions;
+    assert.ok(second);
+    const reordered=checkResolutionTransition(string,
+      {base,committedEdits:outer,proposedEdits:batch,settings:{autoResolveConflicts:true}},'Alex',
+      {...normal.result,resolutions:[second,first,...others]});
+    assert.equal(reordered.selected?.id,normal.result.selectedId);
+    assert.equal(reordered.options.find(o=>o.id===reordered.selected?.id)?.value,'Alex');
+  }
+});
+
+test('STRING-08–11 independent edits survive around a shared boundary in either order',()=>{
+  const base='Sam Lee',outer=[replace(0,7,'Alex')] as const;
+  for(const edit of [replace(0,3,'Sue'),replace(1,3,'ue'),replace(4,7,'Sue'),replace(0,3,'Z'),replace(4,7,'longer')]){
+    for(const batch of [[edit,append('!')],[append('!'),edit],[insertAt(7,'!'),edit]] as const) {
+      const merge=resolveText(base,outer,batch);
+      assert.equal(merge.chosen?.value,'Alex!');
+      assert.equal(merge.selected?.kind,'Partial');
+      assert.deepEqual(merge.chosen?.remaining,[edit]);
+      assert.equal(resolveText(base,batch,outer).chosen?.value,'Alex!');
+    }
+  }
+  const wrap=[insertAt(7,')'),insertAt(0,'('),replace(1,4,'Sue')] as const;
+  assert.equal(resolveText(base,outer,wrap).chosen?.value,'(Alex)');
+  assert.equal(resolveText(base,wrap,outer).chosen?.value,'(Alex)');
+  assert.equal(resolveText(base,[insertAt(0,'Z'),replace(1,8,'Alex')],[replace(0,3,'Sue')]).chosen?.value,'ZAlex');
+});
+
+test('STRING-11 keep fresh edits, equal ranges, crossing overlaps and boundary insertions distinct',()=>{
+  const base='Sam Lee',outer=[replace(0,7,'Alex')] as const;
+  const fresh=resolveText('Alex',[append('!')],[replace(0,3,'Sue')]);
+  assert.equal(fresh.chosen?.value,'Suex!');
+  const direct=string.merge('Alex',[],[replace(0,3,'Sue')],{autoResolveConflicts:true});
+  const choice=direct.resolutions.find(r=>r.id===direct.selectedId);
+  assert.ok(choice?.kind==='Apply');
+  assert.equal(choice.effectiveEdits.reduce(string.apply,'Alex'),'Suex');
+  const equal=[replace(0,7,'Sue')] as const;
+  assert.equal(resolveText(base,outer,equal).chosen?.value,'Sue');
+  assert.equal(resolveText(base,equal,outer).chosen?.value,'Alex');
+  const crossing=[replace(2,9,'Jim')] as const;
+  assert.equal(resolveText(base+'!Z',outer,crossing).chosen?.value,'AlJim');
+  assert.equal(resolveText(base+'!Z',crossing,outer).chosen?.value,'Alex');
+  const edges=[insertAt(7,')'),insertAt(0,'(')] as const;
+  assert.equal(resolveText(base,outer,edges).chosen?.value,'(Alex)');
+  assert.equal(resolveText(base,edges,outer).chosen?.value,'(Alex)');
+});
+
 test('STRING-06 exact code point inputs and length limits, optional whole grapheme boundaries',()=>{
   const settings={useGraphemeClusters:true,maxLength:15};
   const edit:Edit={kind:'delete',start:1,end:2};
