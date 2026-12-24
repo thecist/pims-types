@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { exercise } from '../dist/test/checks.js';
-import { fixture, isolatedStore, request, session } from './fixture.mjs';
+import { fixture, isolatedStore, request, session, grantRead } from './fixture.mjs';
 
 test('STRING-01 TYPE-01–04 exact installation and isolated Unicode operations', async t => {
   const { pin, types, reopen } = await fixture(t);
@@ -65,7 +65,7 @@ test('STRING-02–03 REVIEW-02–05/07 ACCESS-01 HISTORY-01–02 approvals, retu
   const send = (method, path, body, code = 200, token = owner) =>
     request(app, method, root + path, token, body, code);
   const snapshot = () => request(app, 'GET', '/v1/workspace/export', owner);
-  await send('PUT', '/grants', { subject: 'reader', permission: 'read' });
+  await grantRead(app,root,owner,'reader');
   async function field(name, approval, settings) {
     return (await send('POST', '/fields', { name, binding: { pin, settings, approval, required: false } }, 201)).id;
   }

@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { fixture,isolatedStore,request,session } from './fixture.mjs';
+import { fixture,isolatedStore,request,session,grantRead,revokeRead } from './fixture.mjs';
 import { mergeFormat, versionedMergeFormat } from '../dist/contracts/v2/resolutions/contract.js';
 import directString from '../dist/resolutions/string/index.js';
 
@@ -195,7 +195,7 @@ test('REVIEW-08/09 real resolution lists through signed fixtures, owner policies
   const root='/v1/tables/'+table.id;
   const call=(method,path,body,code=200,token=owner)=>request(app,method,root+path,token,body,code);
   const snapshot=()=>request(app,'GET','/v1/workspace/export',owner);
-  const grant=await call('PUT','/grants',{subject:'reader',permission:'read'});
+  const grant=await grantRead(app,root,owner,'reader');
   const values={};
   async function field(name,type,approval,settings,value) {
     const binding={pin:pins[type],required:false,settings,approval};
@@ -864,7 +864,7 @@ test('REVIEW-08/09 real resolution lists through signed fixtures, owner policies
   });
 
   await t.test('ACCESS-01 HISTORY-01/02 replay verifies chosen IDs, actor, reason, history, no imported grants',async()=>{
-    await call('DELETE','/grants/'+grant.id,undefined,204);
+    await revokeRead(app,root,owner,grant.id);
     const copy=await snapshot();
     await submit(time,proposal(3,'+1m'),404,reader);
     assert.deepEqual(await snapshot(),copy);

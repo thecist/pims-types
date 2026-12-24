@@ -15,7 +15,7 @@ const load = (root, path) => import(pathToFileURL(join(root, path)).href);
 const { createIdentity, signRelease } = await load(cli, 'dist/author/crypto.js');
 const { install } = await load(cli, 'dist/installer.js');
 const { verifyCandidate, loadTypes } = await load(host, 'host/types/tooling.js');
-export const { isolatedStore, request, session } = await load(host, 'test/support.js');
+export const { isolatedStore, request, session, grantRead, revokeRead } = await load(host, 'test/support.js');
 const { pack } = createRequire(join(host, 'package.json'))('tar-stream');
 
 async function bundleFor(dir, type, format) {
