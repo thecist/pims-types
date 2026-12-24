@@ -1,0 +1,40 @@
+// Produce the flat npm inputs for this release without signing or publishing.
+import {readFileSync, writeFileSync, mkdirSync, readdirSync} from 'node:fs';
+import {mergeFormat, versionedMergeFormat, interpretFormat} from '../dist/contracts/v2/resolutions/contract.js';
+
+const read = path => readFileSync(path, 'utf8');
+const {names, scope} = JSON.parse(read('pims-types.json'));
+const formats = {
+  duration: {pimsMerge: versionedMergeFormat},
+  'tag-set': {pimsMerge: mergeFormat, pimsInterpret: interpretFormat},
+  string: {pimsMerge: mergeFormat}
+};
+
+for (const name of names) {
+  if (!Object.hasOwn(formats, name)) throw new Error('Unknown release profile.');
+  const dest = 'dist/packages/' + name + '/';
+  mkdirSync(dest, {recursive: true});
+  const metadata = {name:'@' + scope + '/' + name, version:'3.0.0', type:'module',
+    private:true, exports:'./index.js', types:'./index.d.ts', ...formats[name]};
+  const files = new Map([['package.json', JSON.stringify(metadata, null, 2) + '\n']]);
+  const modules = ['index', 'contract', 'offers'];
+  if (name !== 'duration') modules.push('base', 'value', 'value-contract');
+  if (name === 'string') modules.push('graphemes', 'unicode-grapheme-data');
+  for (const file of modules) {
+    files.set(file + '.js', read('dist/resolutions/' + name + '/' + file + '.js'));
+    const source = ['base','contract','value','value-contract'].includes(file)
+      ? 'api2/' + name + '/' + (file === 'base' ? 'index' : file)
+      : 'experiments/resolutions/' + (file === 'index' ? name : file);
+    files.set(file + '.d.ts', read('dist/' + source + '.d.ts')
+      .replaceAll('../../contracts/v2/resolutions/contract.js', './resolution.js')
+      .replaceAll('../../contracts/v2/contract.js', './contract.js')
+      .replaceAll('../../types/' + name + '.js', './value.js')
+      .replaceAll('../v2/' + name + '.js', './base.js'));
+  }
+  files.set('resolution.d.ts', read('dist/contracts/v2/resolutions/contract.d.ts')
+    .replaceAll('../contract.js','./contract.js'));
+  for (const file of readdirSync(dest, {withFileTypes:true})) {
+    if (!file.isFile() || !files.has(file.name)) throw new Error('Unexpected entry in ' + dest + file.name);
+  }
+  for (const [file, content] of files) writeFileSync(dest + file, content);
+}
