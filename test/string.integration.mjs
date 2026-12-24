@@ -95,8 +95,9 @@ test('STRING-02–03 REVIEW-02–05/07 ACCESS-01 HISTORY-01–02 approvals, retu
     const before = await snapshot();
     await submit(manual, proposal(1, append('?')), 403, reader);
     await decide(manual, pending, 1, 'approve', {}, 403, reader);
-    await decide(manual, pending, 1, 'approve', { target: 'new text' }, 400);
-    await send('PATCH', rowPath, { values: { [manual]: 'bypass' } }, 400);
+    await decide(manual, pending, 1, 'approve', { target: 'arbitrary' }, 400);
+    await send('PATCH', rowPath, { values: { [manual]: 'bypass' } }, 404);
+    assert.deepEqual(await snapshot(), before);
     await submit(limited, proposal(1, append('too long')), 400);
     await submit(optional, proposal(1, { kind: 'delete', start: 0, end: 1 }), 400);
     await submit(optional, proposal(1, { ...append('?'), actor: 'owner' }), 400);
