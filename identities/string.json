@@ -1,0 +1,12 @@
+{
+  "genesis": {
+    "record": {
+      "kind": "datatype",
+      "initialPublicKey": "MCowBQYDK2VwAyEAJcQNmfyUCbQqNWLhAQxBAc9+4mF4GUuHM+JDUfmWA7M=",
+      "recoveryPublicKey": "MCowBQYDK2VwAyEAfiXB/cvZbkOfmmfVJhcSesHixpAh5RFELDrDc56Wzpw=",
+      "nonce": "f6dd8d249b27a8ced9a6e821d95a929f25df3270f279001bb7017b4de540ec2c"
+    },
+    "signature": "6P44n80H5qoAuKouAYQTj03Vt7/cYRGJWq+GuQqIL0GRYxQnI0XrFErENK9dBeee4x8vK53Of8FeBGtZar8WBw=="
+  },
+  "rotations": []
+}

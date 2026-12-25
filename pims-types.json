@@ -1,7 +1,8 @@
 {
   "names": [
     "duration",
-    "tag-set"
+    "tag-set",
+    "string"
   ],
   "scope": "thecist",
   "github": "thecist/pims-types",

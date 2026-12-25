@@ -17,6 +17,20 @@ function replay(edit: unknown): unknown {
   return JSON.parse(JSON.stringify(edit));
 }
 
+// CLI smoke tests run only after signature and pin verification. The CLI gives
+// this callback the machine alone. The host checks signed package markers.
+function exerciseOffers(machine: Machine, base: unknown, edits: unknown[], expected: unknown, versioned = false) {
+  type Plan = {selectedId: string, resolutions: {id:string, kind:string, effectiveEdits:unknown[]}[]};
+  const args = [base, [], replay(edits), {}, ...(versioned ? [{baseIsCurrent:true}] : [])];
+  const plan: Plan = Reflect.apply(machine.merge, machine, args);
+  const choice = plan.resolutions.find(r => r.id === plan.selectedId);
+  assert.equal(choice?.kind, 'Apply');
+  assert.deepEqual(choice!.effectiveEdits.reduce((v,e) => machine.apply(v,e), base), expected);
+  assert.deepEqual(machine.apply(base, replay(machine.diff(base, expected))), expected);
+  assert.equal(machine.validate(expected, {}), true);
+  assert.equal(machine.validate(123, {}), false);
+}
+
 export function exercise(name: Name, machine: Machine) {
   const { validate, interpret, apply, diff, merge, settingsSchema } = machine;
   for (const method of [validate, interpret, apply, diff, merge]) assert.equal(typeof method, 'function');
@@ -31,6 +45,10 @@ export function exercise(name: Name, machine: Machine) {
     const right = interpret(base, { kind: 'replace', start: 1, end: 4, text: 'y' }, {});
     assert.equal(apply(base, replay(left)), 'AxB');
     assert.equal(apply(base, replay(diff(base, 'A👩💻B'))), 'A👩💻B');
+    if (properties.useGraphemeClusters) {
+      exerciseOffers(machine, base, [left], 'AxB');
+      return;
+    }
     assert.equal(merge(base, [left], [right], {}).kind, 'NeedsReview');
     const result = merge(base, [left], [right], { autoResolveConflicts: true });
     assert.equal(result.kind, 'Apply');
@@ -39,6 +57,13 @@ export function exercise(name: Name, machine: Machine) {
   }
   assert.equal(machine.describe({}).type, name === 'duration' ? 'object' : 'array');
   if (name === 'duration') {
+    if (properties.maxMilliseconds) {
+      const base = {milliseconds: 1000};
+      const change = interpret(base, '+15ms', {});
+      assert.deepEqual(change, {kind:'adjust', milliseconds:15});
+      exerciseOffers(machine, base, [change], {milliseconds:1015}, true);
+      return;
+    }
     const start = { seconds: 900 };
     const halfHour = { seconds: 1800 };
     assert.ok(properties.maxSeconds);
@@ -66,6 +91,13 @@ export function exercise(name: Name, machine: Machine) {
     assert.equal(validate(start, { maxTags: 0 }), false);
     assert.equal(validate(start, { maxTags: 1 }), true);
     const work = interpret(start, 'work', {});
+    if (work && typeof work === 'object' && 'operations' in work) {
+      const input = {kind:'TagsChanged', remove:[], add:['work','bug']};
+      const {operations} = interpret(start, input, {}) as {operations: {add:string[]}[]};
+      assert.deepEqual(operations.map(edit => edit.add), [['work'],['bug']]);
+      exerciseOffers(machine, start, operations, ['bug','personal','work']);
+      return;
+    }
     const project = interpret(start, 'pims', {});
     assert.deepEqual(apply(start, replay(work)), ['personal', 'work']);
     const merged = merge(start, [work], [project], {});
