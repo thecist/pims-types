@@ -48,6 +48,12 @@ test('INPUT-05–07 install, lose the publishing site, move the installation and
     assert.deepEqual(receipt.packages.find(p => p.id === pin.id).standards,signed[name].standards);
   }
   assert.equal(types.run(pins.duration,'interpret',{milliseconds:0},'+15m',{}).milliseconds,900000);
+  for (const unit of ['a','👩','e\u0301']) {
+    const full = unit.repeat(65536 / [...unit].length);
+    const end = 65536 / [...unit].length;
+    const edit = types.run(pins.string,'interpret',full,{kind:'delete',start:end-1,end},{});
+    assert.equal(types.run(pins.string,'apply',full,edit),full.slice(0,-unit.length));
+  }
   assert.equal(interpret(types,{pin:pins.string,settings:{}},present('abc'),
     {inputs:[{kind:'replace',start:1,end:2,text:'!'}]}).proposed.value,'a!c');
   const pin = join(root,'pin.json'), out = join(root,'export.json');
@@ -64,7 +70,7 @@ test('INPUT-05–07 install, lose the publishing site, move the installation and
   assert.deepEqual(read(subset).definitions,signed.string.definitions.filter(x =>
     x.record.id === 'pims.text.replace@1'));
   const staged = join(root,'package.json');
-  run('standards:embed',subset,subsetHash,'dist/packages/string/package.json',staged);
+  run('standards:embed',subset,subsetHash,'dist/next/string/package.json',staged);
   assert.deepEqual(read(staged).pimsStandards,read(subset));
   const spoof = compileStandards(read('standards/text.json'),generateKeyPairSync('ed25519').privateKey);
   write(mirror,spoof);

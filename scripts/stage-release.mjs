@@ -37,4 +37,21 @@ for (const name of names) {
     if (!file.isFile() || !files.has(file.name)) throw new Error('Unexpected entry in ' + dest + file.name);
   }
   for (const [file, content] of files) writeFileSync(dest + file, content);
+
+  // A distinct unsigned fixture, never a replacement for the 3.0.0 package.
+  if (name === 'duration') continue;
+  const next = 'dist/next/' + name + '/';
+  mkdirSync(next,{recursive:true});
+  files.set('package.json',JSON.stringify({...metadata,version:'0.0.0'},null,2)+'\n');
+  for (const ext of ['.js','.d.ts']) {
+    files.set('previous'+ext,files.get('index'+ext));
+    files.set('index'+ext,read('dist/experiments/next/'+name+ext)
+      .replaceAll('../resolutions/'+name+'.js','./previous.js')
+      .replaceAll('../resolutions/graphemes.js','./graphemes.js')
+      .replaceAll('../v2/'+name+'.js','./base.js')
+      .replaceAll('../../types/'+name+'.js','./value.js')
+      .replaceAll('../../contracts/v2/resolutions/contract.js','./resolution.js'));
+  }
+  for (const file of readdirSync(next)) if (!files.has(file)) throw Error('Unexpected next type file '+file);
+  for (const [file,content] of files) writeFileSync(next+file,content);
 }

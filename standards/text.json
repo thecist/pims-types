@@ -5,7 +5,7 @@
   "groups": [
     {
       "id": "pims.text.edit@1",
-      "behavior": "Edit a present Unicode string. Apply each input to the immediately preceding result. Reject the entire sequence if any step is invalid. Clearing and initialization are separate.",
+      "behavior": "Edit a present Unicode string. Count one character per Unicode 17.0 extended grapheme cluster. Apply each input to the previous result. Reject the whole sequence if any step fails. A field may reject a candidate value.",
       "members": [
         "pims.text.insert@1",
         "pims.text.delete@1",
@@ -18,7 +18,7 @@
   "operations": [
     {
       "id": "pims.text.insert@1",
-      "behavior": "Insert text at the specified gap. Zero is before the first code point. The length of the draft is the last gap. Keep the position even if it happens to be the last gap. Use zero-based Unicode code point positions in the value immediately before each edit. Preserve exact code points, including whitespace. Reject unpaired surrogates. Require 0 ≤ at ≤ length. Never clamp the position. Preserve the exact instruction as one edit. Honor minLength and maxLength in code points, allowNewlines and useGraphemeClusters when set. When newlines are disallowed, reject U+000A, U+000D, U+0085, U+2028 and U+2029. With grapheme protection, all positions must be extended grapheme boundaries under Unicode 17.0.0 UAX #29 revision 47. Reject malformed instructions and invalid results.",
+      "behavior": "Insert text at a gap from zero through the current length, inclusive. Retain the selected position even at the last gap. Count Unicode 17.0 extended grapheme clusters from zero in the value immediately before this input. Reject out-of-bounds and reversed positions. Preserve exact code points without normalization. Reject unpaired surrogates.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -49,15 +49,16 @@
             "at": 4,
             "text": "green "
           },
-          "settings": {},
-          "after": "Buy green tea",
-          "edits": [
-            {
-              "kind": "insert",
-              "at": 4,
-              "text": "green "
-            }
-          ]
+          "after": "Buy green tea"
+        },
+        {
+          "before": "A👩‍💻B",
+          "input": {
+            "kind": "insert",
+            "at": 2,
+            "text": "!"
+          },
+          "after": "A👩‍💻!B"
         },
         {
           "before": "Plan",
@@ -66,15 +67,7 @@
             "at": 4,
             "text": "!"
           },
-          "settings": {},
-          "after": "Plan!",
-          "edits": [
-            {
-              "kind": "insert",
-              "at": 4,
-              "text": "!"
-            }
-          ]
+          "after": "Plan!"
         },
         {
           "before": "",
@@ -83,15 +76,7 @@
             "at": 0,
             "text": "A"
           },
-          "settings": {},
-          "after": "A",
-          "edits": [
-            {
-              "kind": "insert",
-              "at": 0,
-              "text": "A"
-            }
-          ]
+          "after": "A"
         },
         {
           "before": "tea",
@@ -100,7 +85,6 @@
             "at": 4,
             "text": "!"
           },
-          "settings": {},
           "reject": true
         },
         {
@@ -110,14 +94,13 @@
             "at": -1,
             "text": "!"
           },
-          "settings": {},
           "reject": true
         }
       ]
     },
     {
       "id": "pims.text.delete@1",
-      "behavior": "Remove the selected range. Deleting the entire value leaves a present empty string if the field permits it. Use zero-based Unicode code point positions in the value immediately before each edit. Preserve exact code points, including whitespace. Reject unpaired surrogates. Require 0 ≤ start < end ≤ length, including start and excluding end. Never clamp or reverse the range. Preserve the exact instruction as one edit. Honor minLength and maxLength in code points, allowNewlines and useGraphemeClusters when set. When newlines are disallowed, reject U+000A, U+000D, U+0085, U+2028 and U+2029. With grapheme protection, all positions must be extended grapheme boundaries under Unicode 17.0.0 UAX #29 revision 47. Reject malformed instructions and invalid results.",
+      "behavior": "Remove the nonempty range [start, end). Deleting everything leaves a present empty string. Count Unicode 17.0 extended grapheme clusters from zero in the value immediately before this input. Reject out-of-bounds and reversed positions. Preserve exact code points without normalization. Reject unpaired surrogates.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -143,21 +126,31 @@
       },
       "cases": [
         {
+          "before": "A👩‍💻B",
+          "input": {
+            "kind": "delete",
+            "start": 1,
+            "end": 2
+          },
+          "after": "AB"
+        },
+        {
+          "before": "éx",
+          "input": {
+            "kind": "delete",
+            "start": 0,
+            "end": 1
+          },
+          "after": "x"
+        },
+        {
           "before": "A😀B",
           "input": {
             "kind": "delete",
             "start": 1,
             "end": 2
           },
-          "settings": {},
-          "after": "AB",
-          "edits": [
-            {
-              "kind": "delete",
-              "start": 1,
-              "end": 2
-            }
-          ]
+          "after": "AB"
         },
         {
           "before": "A",
@@ -166,46 +159,7 @@
             "start": 0,
             "end": 1
           },
-          "settings": {},
-          "after": "",
-          "edits": [
-            {
-              "kind": "delete",
-              "start": 0,
-              "end": 1
-            }
-          ]
-        },
-        {
-          "before": "A👩‍💻B",
-          "input": {
-            "kind": "delete",
-            "start": 1,
-            "end": 4
-          },
-          "settings": {
-            "useGraphemeClusters": true
-          },
-          "after": "AB",
-          "edits": [
-            {
-              "kind": "delete",
-              "start": 1,
-              "end": 4
-            }
-          ]
-        },
-        {
-          "before": "A👩‍💻B",
-          "input": {
-            "kind": "delete",
-            "start": 1,
-            "end": 2
-          },
-          "settings": {
-            "useGraphemeClusters": true
-          },
-          "reject": true
+          "after": ""
         },
         {
           "before": "tea",
@@ -213,19 +167,6 @@
             "kind": "delete",
             "start": 2,
             "end": 1
-          },
-          "settings": {},
-          "reject": true
-        },
-        {
-          "before": "A",
-          "input": {
-            "kind": "delete",
-            "start": 0,
-            "end": 1
-          },
-          "settings": {
-            "minLength": 1
           },
           "reject": true
         },
@@ -236,14 +177,22 @@
             "start": 0,
             "end": 1.5
           },
-          "settings": {},
+          "reject": true
+        },
+        {
+          "before": "A👩‍💻B",
+          "input": {
+            "kind": "delete",
+            "start": 1,
+            "end": 4
+          },
           "reject": true
         }
       ]
     },
     {
       "id": "pims.text.replace@1",
-      "behavior": "Substitute text for one nonempty range in one operation. Preserve replacement intent even when the new text is empty or identical to the selection. Use zero-based Unicode code point positions in the value immediately before each edit. Preserve exact code points, including whitespace. Reject unpaired surrogates. Require 0 ≤ start < end ≤ length, including start and excluding end. Never clamp or reverse the range. Preserve the exact instruction as one edit. Honor minLength and maxLength in code points, allowNewlines and useGraphemeClusters when set. When newlines are disallowed, reject U+000A, U+000D, U+0085, U+2028 and U+2029. With grapheme protection, all positions must be extended grapheme boundaries under Unicode 17.0.0 UAX #29 revision 47. Reject malformed instructions and invalid results.",
+      "behavior": "Substitute text for the nonempty range [start, end) in one operation. Preserve the replacement even when the new text is empty or identical. Count Unicode 17.0 extended grapheme clusters from zero in the value immediately before this input. Reject out-of-bounds and reversed positions. Preserve exact code points without normalization. Reject unpaired surrogates.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -280,16 +229,17 @@
             "end": 7,
             "text": "milk"
           },
-          "settings": {},
-          "after": "Buy milk",
-          "edits": [
-            {
-              "kind": "replace",
-              "start": 4,
-              "end": 7,
-              "text": "milk"
-            }
-          ]
+          "after": "Buy milk"
+        },
+        {
+          "before": "A👩‍💻B",
+          "input": {
+            "kind": "replace",
+            "start": 1,
+            "end": 2,
+            "text": "!"
+          },
+          "after": "A!B"
         },
         {
           "before": "tea",
@@ -299,16 +249,7 @@
             "end": 3,
             "text": "tea"
           },
-          "settings": {},
-          "after": "tea",
-          "edits": [
-            {
-              "kind": "replace",
-              "start": 0,
-              "end": 3,
-              "text": "tea"
-            }
-          ]
+          "after": "tea"
         },
         {
           "before": "tea",
@@ -318,29 +259,7 @@
             "end": 1,
             "text": "x"
           },
-          "settings": {},
           "reject": true
-        },
-        {
-          "before": "A",
-          "input": {
-            "kind": "replace",
-            "start": 0,
-            "end": 1,
-            "text": "B"
-          },
-          "settings": {
-            "minLength": 1
-          },
-          "after": "B",
-          "edits": [
-            {
-              "kind": "replace",
-              "start": 0,
-              "end": 1,
-              "text": "B"
-            }
-          ]
         },
         {
           "before": "AB",
@@ -349,14 +268,13 @@
             "start": 0,
             "end": 1
           },
-          "settings": {},
           "reject": true
         }
       ]
     },
     {
       "id": "pims.text.append@1",
-      "behavior": "Add text at the end. Preserve the instruction to append even when an insertion at the last gap would produce the same draft. Use zero-based Unicode code point positions in the value immediately before each edit. Preserve exact code points, including whitespace. Reject unpaired surrogates. Preserve the exact instruction as one edit. Honor minLength and maxLength in code points, allowNewlines and useGraphemeClusters when set. When newlines are disallowed, reject U+000A, U+000D, U+0085, U+2028 and U+2029. With grapheme protection, all positions must be extended grapheme boundaries under Unicode 17.0.0 UAX #29 revision 47. Reject malformed instructions and invalid results.",
+      "behavior": "Add the supplied text at the end. Preserve append intent. Preserve exact code points without normalization. Reject unpaired surrogates.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -381,14 +299,7 @@
             "kind": "append",
             "text": "!"
           },
-          "settings": {},
-          "after": "Plan!",
-          "edits": [
-            {
-              "kind": "append",
-              "text": "!"
-            }
-          ]
+          "after": "Plan!"
         },
         {
           "before": "e",
@@ -396,36 +307,7 @@
             "kind": "append",
             "text": "́"
           },
-          "settings": {},
-          "after": "é",
-          "edits": [
-            {
-              "kind": "append",
-              "text": "́"
-            }
-          ]
-        },
-        {
-          "before": "tea",
-          "input": {
-            "kind": "append",
-            "text": "!"
-          },
-          "settings": {
-            "maxLength": 3
-          },
-          "reject": true
-        },
-        {
-          "before": "tea",
-          "input": {
-            "kind": "append",
-            "text": "\nmilk"
-          },
-          "settings": {
-            "allowNewlines": false
-          },
-          "reject": true
+          "after": "é"
         },
         {
           "before": "AB",
@@ -434,14 +316,13 @@
             "text": "!",
             "at": 1
           },
-          "settings": {},
           "reject": true
         }
       ]
     },
     {
       "id": "pims.text.prepend@1",
-      "behavior": "Add text at the beginning. Preserve the instruction to prepend even when an insertion at zero would produce the same draft. Use zero-based Unicode code point positions in the value immediately before each edit. Preserve exact code points, including whitespace. Reject unpaired surrogates. Preserve the exact instruction as one edit. Honor minLength and maxLength in code points, allowNewlines and useGraphemeClusters when set. When newlines are disallowed, reject U+000A, U+000D, U+0085, U+2028 and U+2029. With grapheme protection, all positions must be extended grapheme boundaries under Unicode 17.0.0 UAX #29 revision 47. Reject malformed instructions and invalid results.",
+      "behavior": "Add the supplied text at the beginning. Preserve prepend intent. Preserve exact code points without normalization. Reject unpaired surrogates.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -466,23 +347,13 @@
             "kind": "prepend",
             "text": "Buy "
           },
-          "settings": {},
-          "after": "Buy milk",
-          "edits": [
-            {
-              "kind": "prepend",
-              "text": "Buy "
-            }
-          ]
+          "after": "Buy milk"
         },
         {
-          "before": "a",
+          "before": "tea",
           "input": {
             "kind": "prepend",
-            "text": "b"
-          },
-          "settings": {
-            "maxLength": 1
+            "text": 1
           },
           "reject": true
         }

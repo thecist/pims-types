@@ -1,0 +1,205 @@
+[
+  {
+    "operation": "pims.tags.change@1",
+    "before": [],
+    "input": {"kind":"TagsChanged","add":[""],"remove":[]},
+    "settings": {},
+    "reject": true
+  },
+  {
+    "operation": "pims.text.delete@1",
+    "before": "A",
+    "input": {
+      "kind": "delete",
+      "start": 0,
+      "end": 1
+    },
+    "settings": {
+      "minLength": 1
+    },
+    "reject": true
+  },
+  {
+    "operation": "pims.text.replace@1",
+    "before": "A",
+    "input": {
+      "kind": "replace",
+      "start": 0,
+      "end": 1,
+      "text": "B"
+    },
+    "settings": {
+      "minLength": 1
+    },
+    "after": "B",
+    "edits": [
+      {
+        "kind": "replace",
+        "start": 0,
+        "end": 1,
+        "text": "B"
+      }
+    ]
+  },
+  {
+    "operation": "pims.text.append@1",
+    "before": "tea",
+    "input": {
+      "kind": "append",
+      "text": "!"
+    },
+    "settings": {
+      "maxLength": 3
+    },
+    "reject": true
+  },
+  {
+    "operation": "pims.text.append@1",
+    "before": "tea",
+    "input": {
+      "kind": "append",
+      "text": "\nmilk"
+    },
+    "settings": {
+      "allowNewlines": false
+    },
+    "reject": true
+  },
+  {
+    "operation": "pims.text.prepend@1",
+    "before": "a",
+    "input": {
+      "kind": "prepend",
+      "text": "b"
+    },
+    "settings": {
+      "maxLength": 1
+    },
+    "reject": true
+  },
+  {
+    "operation": "pims.tags.change@1",
+    "before": [
+      "x"
+    ],
+    "input": {
+      "kind": "TagsChanged",
+      "add": [
+        "y"
+      ],
+      "remove": [
+        "x"
+      ]
+    },
+    "settings": {
+      "maxTags": 1
+    },
+    "after": [
+      "y"
+    ],
+    "edits": [
+      {
+        "kind": "TagsChanged",
+        "remove": [
+          "x"
+        ],
+        "add": []
+      },
+      {
+        "kind": "TagsChanged",
+        "remove": [],
+        "add": [
+          "y"
+        ]
+      }
+    ]
+  },
+  {
+    "operation": "pims.tags.change@1",
+    "before": [],
+    "input": {
+      "kind": "TagsChanged",
+      "add": [
+        " "
+      ],
+      "remove": []
+    },
+    "settings": {},
+    "reject": true
+  },
+  {
+    "operation": "pims.tags.change@1",
+    "before": [],
+    "input": {
+      "kind": "TagsChanged",
+      "add": [
+        "bad"
+      ],
+      "remove": []
+    },
+    "settings": {
+      "allowedTags": [
+        "ok"
+      ]
+    },
+    "reject": true
+  },
+  {
+    "operation": "pims.tags.change@1",
+    "before": [
+      "x"
+    ],
+    "input": {
+      "kind": "TagsChanged",
+      "add": [
+        "y"
+      ],
+      "remove": []
+    },
+    "settings": {
+      "maxTags": 1
+    },
+    "reject": true
+  },
+  {
+    "operation": "pims.duration.set@1",
+    "before": {
+      "milliseconds": 1
+    },
+    "input": {
+      "kind": "set",
+      "milliseconds": 3
+    },
+    "settings": {
+      "maxMilliseconds": 2
+    },
+    "reject": true
+  },
+  {
+    "operation": "pims.duration.adjust@1",
+    "before": {
+      "milliseconds": 1
+    },
+    "input": {
+      "kind": "adjust",
+      "milliseconds": 3
+    },
+    "settings": {
+      "maxMilliseconds": 2
+    },
+    "reject": true
+  },
+  {
+    "operation": "pims.tags.change@1",
+    "before": [],
+    "input": {
+      "kind": "TagsChanged",
+      "add": [
+        "  x "
+      ],
+      "remove": []
+    },
+    "settings": {},
+    "reject": true
+  }
+]

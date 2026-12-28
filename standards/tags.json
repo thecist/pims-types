@@ -6,7 +6,7 @@
   "operations": [
     {
       "id": "pims.tags.change@1",
-      "behavior": "Remove each tag in order, then add each tag in order. Preserve repeated operations as separate edits. Record one empty edit for an empty request. Reject overlapping lists, empty tags, tags with leading or trailing whitespace and results outside allowedTags or maxTags when configured. Return distinct strings in ascending UTF-16 code unit order.",
+      "behavior": "Remove each string in remove in order, then add each string in add in order. The lists may overlap. Preserve individual edits, including repeated and neutral operations. Use separate inputs for a different order. Return distinct members sorted by UTF-16 code unit. A type may enforce its own name and membership constraints.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -17,15 +17,13 @@
           "add": {
             "type": "array",
             "items": {
-              "type": "string",
-              "minLength": 1
+              "type": "string"
             }
           },
           "remove": {
             "type": "array",
             "items": {
-              "type": "string",
-              "minLength": 1
+              "type": "string"
             }
           }
         },
@@ -37,6 +35,38 @@
         ]
       },
       "cases": [
+        {
+          "before": [],
+          "input": {
+            "kind": "TagsChanged",
+            "add": [
+              "x"
+            ],
+            "remove": [
+              "x"
+            ]
+          },
+          "after": [
+            "x"
+          ]
+        },
+        {
+          "before": [
+            "x"
+          ],
+          "input": {
+            "kind": "TagsChanged",
+            "add": [
+              "x"
+            ],
+            "remove": [
+              "x"
+            ]
+          },
+          "after": [
+            "x"
+          ]
+        },
         {
           "before": [
             "old"
@@ -52,40 +82,9 @@
               "old"
             ]
           },
-          "settings": {},
           "after": [
             "a",
             "z"
-          ],
-          "edits": [
-            {
-              "kind": "TagsChanged",
-              "remove": [
-                "old"
-              ],
-              "add": []
-            },
-            {
-              "kind": "TagsChanged",
-              "remove": [],
-              "add": [
-                "z"
-              ]
-            },
-            {
-              "kind": "TagsChanged",
-              "remove": [],
-              "add": [
-                "a"
-              ]
-            },
-            {
-              "kind": "TagsChanged",
-              "remove": [],
-              "add": [
-                "a"
-              ]
-            }
           ]
         },
         {
@@ -95,107 +94,25 @@
             "add": [],
             "remove": []
           },
-          "settings": {},
-          "after": [],
-          "edits": [
-            {
-              "kind": "TagsChanged",
-              "add": [],
-              "remove": []
-            }
-          ]
-        },
-        {
-          "before": [
-            "x"
-          ],
-          "input": {
-            "kind": "TagsChanged",
-            "add": [
-              "y"
-            ],
-            "remove": [
-              "x"
-            ]
-          },
-          "settings": {
-            "maxTags": 1
-          },
-          "after": [
-            "y"
-          ],
-          "edits": [
-            {
-              "kind": "TagsChanged",
-              "remove": [
-                "x"
-              ],
-              "add": []
-            },
-            {
-              "kind": "TagsChanged",
-              "remove": [],
-              "add": [
-                "y"
-              ]
-            }
-          ]
+          "after": []
         },
         {
           "before": [],
           "input": {
             "kind": "TagsChanged",
             "add": [
-              "x"
+              1
             ],
-            "remove": [
-              "x"
-            ]
+            "remove": []
           },
-          "settings": {},
           "reject": true
         },
         {
           "before": [],
           "input": {
             "kind": "TagsChanged",
-            "add": [
-              " "
-            ],
-            "remove": []
-          },
-          "settings": {},
-          "reject": true
-        },
-        {
-          "before": [],
-          "input": {
-            "kind": "TagsChanged",
-            "add": [
-              "bad"
-            ],
-            "remove": []
-          },
-          "settings": {
-            "allowedTags": [
-              "ok"
-            ]
-          },
-          "reject": true
-        },
-        {
-          "before": [
-            "x"
-          ],
-          "input": {
-            "kind": "TagsChanged",
-            "add": [
-              "y"
-            ],
-            "remove": []
-          },
-          "settings": {
-            "maxTags": 1
+            "add": [],
+            "remove": null
           },
           "reject": true
         }
