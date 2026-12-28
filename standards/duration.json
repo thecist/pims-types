@@ -1,0 +1,224 @@
+{
+  "standards": [
+    "pims.duration.edit@1"
+  ],
+  "groups": [
+    {
+      "id": "pims.duration.edit@1",
+      "behavior": "Set or adjust a present duration in whole milliseconds. Apply inputs in order and check each result.",
+      "members": [
+        "pims.duration.set@1",
+        "pims.duration.adjust@1"
+      ]
+    }
+  ],
+  "operations": [
+    {
+      "id": "pims.duration.set@1",
+      "behavior": "Replace the duration with the supplied number of milliseconds. Input and result must be safe integers. Reject any negative result or result above maxMilliseconds when configured. Return an object with milliseconds. Preserve the operation kind and signed operand.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "set"
+          },
+          "milliseconds": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "milliseconds"
+        ]
+      },
+      "cases": [
+        {
+          "before": {
+            "milliseconds": 1800000
+          },
+          "input": {
+            "kind": "set",
+            "milliseconds": 900000
+          },
+          "settings": {},
+          "after": {
+            "milliseconds": 900000
+          },
+          "edits": [
+            {
+              "kind": "set",
+              "milliseconds": 900000
+            }
+          ]
+        },
+        {
+          "before": {
+            "milliseconds": 2
+          },
+          "input": {
+            "kind": "set",
+            "milliseconds": 0
+          },
+          "settings": {},
+          "after": {
+            "milliseconds": 0
+          },
+          "edits": [
+            {
+              "kind": "set",
+              "milliseconds": 0
+            }
+          ]
+        },
+        {
+          "before": {
+            "milliseconds": 1
+          },
+          "input": {
+            "kind": "set",
+            "milliseconds": -2
+          },
+          "settings": {},
+          "reject": true
+        },
+        {
+          "before": {
+            "milliseconds": 1
+          },
+          "input": {
+            "kind": "set",
+            "milliseconds": 3
+          },
+          "settings": {
+            "maxMilliseconds": 2
+          },
+          "reject": true
+        },
+        {
+          "before": {
+            "milliseconds": 1
+          },
+          "input": {
+            "kind": "set",
+            "milliseconds": 0.5
+          },
+          "settings": {},
+          "reject": true
+        }
+      ]
+    },
+    {
+      "id": "pims.duration.adjust@1",
+      "behavior": "Add the signed number of milliseconds to the current duration. Input and result must be safe integers. Reject any negative result or result above maxMilliseconds when configured. Return an object with milliseconds. Preserve the operation kind and signed operand.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "adjust"
+          },
+          "milliseconds": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "milliseconds"
+        ]
+      },
+      "cases": [
+        {
+          "before": {
+            "milliseconds": 1800000
+          },
+          "input": {
+            "kind": "adjust",
+            "milliseconds": 900000
+          },
+          "settings": {},
+          "after": {
+            "milliseconds": 2700000
+          },
+          "edits": [
+            {
+              "kind": "adjust",
+              "milliseconds": 900000
+            }
+          ]
+        },
+        {
+          "before": {
+            "milliseconds": 2
+          },
+          "input": {
+            "kind": "adjust",
+            "milliseconds": -2
+          },
+          "settings": {},
+          "after": {
+            "milliseconds": 0
+          },
+          "edits": [
+            {
+              "kind": "adjust",
+              "milliseconds": -2
+            }
+          ]
+        },
+        {
+          "before": {
+            "milliseconds": 1
+          },
+          "input": {
+            "kind": "adjust",
+            "milliseconds": -2
+          },
+          "settings": {},
+          "reject": true
+        },
+        {
+          "before": {
+            "milliseconds": 1
+          },
+          "input": {
+            "kind": "adjust",
+            "milliseconds": 3
+          },
+          "settings": {
+            "maxMilliseconds": 2
+          },
+          "reject": true
+        },
+        {
+          "before": {
+            "milliseconds": 1
+          },
+          "input": {
+            "kind": "adjust",
+            "milliseconds": 0.5
+          },
+          "settings": {},
+          "reject": true
+        },
+        {
+          "before": {
+            "milliseconds": 9007199254740991
+          },
+          "input": {
+            "kind": "adjust",
+            "milliseconds": 1
+          },
+          "settings": {},
+          "reject": true
+        }
+      ]
+    }
+  ]
+}
