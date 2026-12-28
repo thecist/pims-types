@@ -23,14 +23,16 @@ export async function bundleFor(dir, type, format, standards) {
   const bytes = buffer(tar);
   // Milliseconds use a distinct, test-only pin. Never register them as the
   // reviewed seconds editor, even in the disposable integration catalog.
-  const version = format && type==='tag-set' ? '2.0.0' : '0.0.0';
+  const version = !standards && format && type==='tag-set' ? '2.0.0' : '0.0.0';
   const metadata = { name: '@fixture/'+type, type: 'module', exports: './index.js', version };
   if (format) metadata.pimsMerge = format;
   if (standards !== undefined) metadata.pimsStandards = standards;
   if (format && type === 'tag-set') metadata.pimsInterpret = 'pims.operations.v1';
   tar.entry({ name: 'package/package.json' }, JSON.stringify(metadata));
-  const staged = resolve('dist',format ? 'resolutions' : 'api2',type);
-  for (const name of readdirSync(staged)) tar.entry({ name: 'package/' + name }, readFileSync(join(staged, name)));
+  const staged = resolve('dist',standards && type!=='duration' ? 'next' : format ? 'resolutions' : 'api2',type);
+  for (const name of readdirSync(staged)) {
+    if (name!=='package.json') tar.entry({ name: 'package/' + name }, readFileSync(join(staged, name)));
+  }
   tar.finalize();
   const key = () => generateKeyPairSync('ed25519').privateKey;
   const signer = key();

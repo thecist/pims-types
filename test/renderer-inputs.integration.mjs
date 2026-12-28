@@ -1,0 +1,111 @@
+// No browser, external identity, deployed database or approved key is used here.
+import assert from 'node:assert/strict';
+import {generateKeyPairSync} from 'node:crypto';
+import {readFileSync} from 'node:fs';
+import {registerHooks} from 'node:module';
+import {resolve} from 'node:path';
+import test from 'node:test';
+import {pathToFileURL} from 'node:url';
+import {fixture,host} from './fixture.mjs';
+import {vectors} from '../dist/test/grapheme-vectors.js';
+
+const moduleAt=(root,path)=>pathToFileURL(resolve(root,path)).href;
+const client=process.env.PIMS_TEST_RENDERERS || '../pims-renderers';
+const renderer=path=>moduleAt(client,path);
+const {compileStandards}=await import(moduleAt(process.env.PIMS_TEST_CLI || '../pims-cli','dist/author/standards.js'));
+const {interpret,present}=await import(moduleAt(host,'host/types/fields.js'));
+const {editableReleases,editorFor}=await import(renderer('table/editors.js'));
+const {initial,advancedControl}=await import(renderer('table/advanced.js'));
+const {changedTags,describeEdit}=await import(renderer('table/values.js'));
+const {stops}=await import(renderer('common/graphemes.js'));
+const {inspectStandards}=await import(moduleAt(host,'host/types/tooling.js'));
+const source = name=>JSON.parse(readFileSync('standards/'+name+'.json','utf8'));
+const data = code=>'data:text/javascript,'+encodeURIComponent(code);
+const element = tag => ({tag,children:[],append(...xs){this.children.push(...xs);},
+  replaceChildren(...xs){this.children=xs;},setAttribute(){},focus(){},remove(){}});
+
+test('INPUT-10 STRING-14 TAGSET-04 renderer → signed fixture → interpreter → replay',async t=>{
+  const signer=generateKeyPairSync('ed25519').privateKey;
+  const bundles={string:compileStandards(source('text'),signer),'tag-set':compileStandards(source('tags'),signer)};
+  const {pins,types}=await fixture(t,['string','tag-set'],'pims.resolutions.v1',bundles);
+  const reviewed=Object.entries(bundles).map(([editor,b])=>({editor,...pins[editor],
+    standardsDigest:inspectStandards(b).standardsDigest}));
+  const catalog=types.receipt.packages;
+  assert.deepEqual(editableReleases(catalog),[]);
+  const releases=editableReleases(catalog,[],reviewed);
+  assert.equal(releases.length,2);
+  const binding=pin=>({pin,settings:{},approval:'manual',required:false});
+  const field={name:'Body',id:'body',typeRef:binding(pins.string)};
+  assert.equal(editorFor(field,releases),'string');
+  assert.equal(editorFor({typeRef:binding(pins['tag-set'])},releases),'tag-set');
+  for(const [codes,expected] of vectors)assert.deepEqual(stops(String.fromCodePoint(...codes)),expected);
+  const start='A👩‍💻B', gesture={kind:'delete',start:1,end:2};
+  const check=inputs=>{
+    assert.deepEqual(inputs,[gesture]);
+    const result=interpret(types,field.typeRef,present(start),{inputs});
+    assert.equal(result.proposed.value,'AB');
+    assert.deepEqual(result.edits,[{...gesture,end:4}]);
+  };
+  const tag={kind:'TagsChanged',remove:['x'],add:['x']};
+  const edited=interpret(types,binding(pins['tag-set']),present([]),{inputs:[tag]});
+  assert.deepEqual(edited.proposed.value,changedTags([],[tag]));
+  assert.deepEqual(edited.inputIndices,[0,0]);
+  assert.match(describeEdit('tag-set',tag,true),/^Remove .*Add /);
+  const table={id:'notes',name:'Notes',access:'write',fields:[field]};
+  const panel=element('section'), sent=[], errors=[];
+  const api=async (path,method='GET',body)=>{
+    if (path==='/v1/types')return {packages:catalog};
+    if (path==='/v1/tables')return {tables:[table]};
+    if (path==='/v1/tables/notes')return table;
+    if (path==='/v1/tables/notes/rows')return {rows:[{id:'row',values:{body:start}}]};
+    if (method==='GET')return {version:1,state:present(start)};
+    assert.match(path,/\/proposals$/);
+    sent.push(body.inputs);
+    return {decision:null};
+  };
+  const globals={addEventListener(){},localStorage:{length:0,getItem:()=> 'light'},fixtureApi:api,
+    document:{documentElement:{dataset:{}},addEventListener(){},createElement:element,getElementById:()=>panel}};
+  for (const [k,v] of Object.entries(globals)) {
+    const prior=Object.getOwnPropertyDescriptor(globalThis,k);
+    Object.defineProperty(globalThis,k,{value:v,configurable:true});
+    t.after(()=>prior?Object.defineProperty(globalThis,k,prior):Reflect.deleteProperty(globalThis,k));
+  }
+  // Inject only the fixture transport and a locally reviewed exact pin list.
+  const writerUrl=renderer('common/writer.js');
+  const hooks=registerHooks({resolve(name,context,next){
+    if (context.parentURL===writerUrl) {
+      const mocks={
+        './client.js':'export const client=()=>({api:globalThis.fixtureApi,identity:true,setup:()=>true})',
+        '../table/editors.js':'import {editableReleases as match} from '+JSON.stringify(renderer('table/editors.js'))+
+          ';export {releaseFor} from '+JSON.stringify(renderer('table/editors.js'))+
+          ';export const editableReleases=c=>match(c,[],'+JSON.stringify(reviewed)+')',
+        '/common/editor.js':'throw Error("plain editor")'
+      };
+      if (mocks[name])return {url:data(mocks[name]),shortCircuit:true};
+    }
+    return next(name,context);
+  }});
+  t.after(()=>hooks.deregister());
+  const {writer}=await import(writerUrl);
+  function backspace(input) {
+    input.selectionStart=input.selectionEnd=6;
+    input.onbeforeinput({inputType:'deleteContentBackward',data:null});
+    input.value='AB';
+    input.oninput();
+  }
+  const m=initial('string',present(start),undefined,true);
+  const consoleControl=advancedControl('string','Body',m,field,start,()=>{});
+  backspace(consoleControl.element.children[0]);
+  check(consoleControl.read());
+  for (const pages of [true,false]) {
+    const app=writer({pages,render(){},changed(){},list(){},notice(msg,bad){if(bad)errors.push(msg);}});
+    await app.start();
+    if (!pages) await app.open(app.notes[0],false);
+    assert.deepEqual(errors,[]);
+    backspace(panel.children[0]);
+    await app.save();
+    assert.deepEqual(errors,[]);
+    assert.equal(sent.length,1);
+    check(sent.shift());
+  }
+});

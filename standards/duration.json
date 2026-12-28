@@ -15,7 +15,7 @@
   "operations": [
     {
       "id": "pims.duration.set@1",
-      "behavior": "Replace the duration with the supplied number of milliseconds. Input and result must be safe integers. Reject any negative result or result above maxMilliseconds when configured. Return an object with milliseconds. Preserve the operation kind and signed operand.",
+      "behavior": "Replace the duration with the supplied number of milliseconds. Input and result must be safe integers. Reject any negative result. Return an object with milliseconds. Preserve the operation kind and signed operand.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -44,16 +44,9 @@
             "kind": "set",
             "milliseconds": 900000
           },
-          "settings": {},
           "after": {
             "milliseconds": 900000
-          },
-          "edits": [
-            {
-              "kind": "set",
-              "milliseconds": 900000
-            }
-          ]
+          }
         },
         {
           "before": {
@@ -63,16 +56,9 @@
             "kind": "set",
             "milliseconds": 0
           },
-          "settings": {},
           "after": {
             "milliseconds": 0
-          },
-          "edits": [
-            {
-              "kind": "set",
-              "milliseconds": 0
-            }
-          ]
+          }
         },
         {
           "before": {
@@ -81,20 +67,6 @@
           "input": {
             "kind": "set",
             "milliseconds": -2
-          },
-          "settings": {},
-          "reject": true
-        },
-        {
-          "before": {
-            "milliseconds": 1
-          },
-          "input": {
-            "kind": "set",
-            "milliseconds": 3
-          },
-          "settings": {
-            "maxMilliseconds": 2
           },
           "reject": true
         },
@@ -106,14 +78,13 @@
             "kind": "set",
             "milliseconds": 0.5
           },
-          "settings": {},
           "reject": true
         }
       ]
     },
     {
       "id": "pims.duration.adjust@1",
-      "behavior": "Add the signed number of milliseconds to the current duration. Input and result must be safe integers. Reject any negative result or result above maxMilliseconds when configured. Return an object with milliseconds. Preserve the operation kind and signed operand.",
+      "behavior": "Add the signed number of milliseconds to the current duration. Input and result must be safe integers. Reject any negative result. Return an object with milliseconds. Preserve the operation kind and signed operand.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -142,16 +113,9 @@
             "kind": "adjust",
             "milliseconds": 900000
           },
-          "settings": {},
           "after": {
             "milliseconds": 2700000
-          },
-          "edits": [
-            {
-              "kind": "adjust",
-              "milliseconds": 900000
-            }
-          ]
+          }
         },
         {
           "before": {
@@ -161,16 +125,9 @@
             "kind": "adjust",
             "milliseconds": -2
           },
-          "settings": {},
           "after": {
             "milliseconds": 0
-          },
-          "edits": [
-            {
-              "kind": "adjust",
-              "milliseconds": -2
-            }
-          ]
+          }
         },
         {
           "before": {
@@ -179,20 +136,6 @@
           "input": {
             "kind": "adjust",
             "milliseconds": -2
-          },
-          "settings": {},
-          "reject": true
-        },
-        {
-          "before": {
-            "milliseconds": 1
-          },
-          "input": {
-            "kind": "adjust",
-            "milliseconds": 3
-          },
-          "settings": {
-            "maxMilliseconds": 2
           },
           "reject": true
         },
@@ -204,7 +147,6 @@
             "kind": "adjust",
             "milliseconds": 0.5
           },
-          "settings": {},
           "reject": true
         },
         {
@@ -215,7 +157,6 @@
             "kind": "adjust",
             "milliseconds": 1
           },
-          "settings": {},
           "reject": true
         }
       ]

@@ -10,7 +10,26 @@ These are unsigned authoring sources. The signed 3.0.0 releases predate this for
 
 Choose a whole group or individual versioned operations. For example, a Markdown source editor can use `{"standards":["pims.text.replace@1"]}` without claiming the other four text operations. A group may import signed operations from another author. Use the original ID and signed envelope when behavior is identical. A different position unit or different rejection rule needs its own definition.
 
-Each operation provides a self-contained JSON Schema 2020-12 input, behavior, settings and examples. Object property order is immaterial. The `kind` and public parameter names are exact. A type routes inputs through its normal `interpret` method. Cases state the expected candidate value and, where relevant, the edits that preserve intent. A rejection must leave the base intact. [Sequence checks](text-sequences.json) also exercise intermediate states and atomic failure.
+Each operation provides a self-contained JSON Schema 2020-12 input, behavior and examples. Object property order is immaterial. The `kind` and public parameter names are exact. Each type defines its defaults, constraints and internal representation. [Configured examples](../test/configured-inputs.json) exercise the separate value schemas. [Sequences](text-sequences.json) cover intermediate states and atomic failure.
+
+## Next local builds
+
+`npm run build` stages [String](../experiments/next/string.ts) and [TagSet](../experiments/next/tag-set.ts) separately under `dist/next`. The version `0.0.0` identifies unsigned fixtures. A publication version has not been selected. The proposed operation IDs are still drafts. No signed 3.0.0 pin, archived source or replay path has changed.
+
+String counts Unicode 17.0 extended grapheme clusters from zero before every input. In `A👩‍💻B`, the woman, zero-width joiner and laptop form one cluster. Deleting `[1,2)` or pressing Backspace immediately after that cluster leaves `AB`. The type converts once to its internal code point edits and protects boundaries during reconciliation. Its public settings have no unit switch. JSON Schema length constraints retain their existing code point units.
+
+Tags can occur on both sides. Remove each item, then add each item. A neutral removal and addition are recorded independently and cannot resurrect a concurrent removal. To add first and remove second, submit two inputs. The schema admits any string. The next TagSet retains its existing policy of rejecting empty or padded names in structured inputs and trimming the single-string shortcut.
+
+## Troubleshooting
+
+| What went wrong | Responsible party |
+| --- | --- |
+| Incorrect operation sent | Renderer author |
+| Correct operation interpreted incorrectly | Data type author |
+| Ambiguous expected behavior | Operation spec author |
+| Incorrectly preserved history or permissions | PIMS host |
+
+Build the self-contained reference with `npm run reference` and open `dist/PIMS-input-standards.html`. It includes named examples, computed schema results and downloads of the input sources. Run `npm run test:renderers` from this repository after building the CLI and installing dependencies in all four sibling repositories. This cross-check uses the three editors with simulated input events, a real host interpreter and temporarily signed packages.
 
 ## Check without publication
 
