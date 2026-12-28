@@ -1,0 +1,89 @@
+[
+  {
+    "id": "next-state",
+    "label": "Count again after each edit",
+    "before": "AB",
+    "settings": {},
+    "inputs": [
+      {
+        "kind": "insert",
+        "at": 1,
+        "text": "😀"
+      },
+      {
+        "kind": "replace",
+        "start": 2,
+        "end": 3,
+        "text": "C"
+      }
+    ],
+    "allInputsMatchSchema": true,
+    "expected": {
+      "accepted": true,
+      "edits": [
+        {
+          "kind": "insert",
+          "at": 1,
+          "text": "😀"
+        },
+        {
+          "kind": "replace",
+          "start": 2,
+          "end": 3,
+          "text": "C"
+        }
+      ],
+      "value": "A😀C"
+    },
+    "explanation": "The second operation addresses the B in A😀B."
+  },
+  {
+    "id": "delete-then-insert",
+    "label": "Delete, then insert",
+    "before": "A",
+    "settings": {
+      "minLength": 1
+    },
+    "inputs": [
+      {
+        "kind": "delete",
+        "start": 0,
+        "end": 1
+      },
+      {
+        "kind": "insert",
+        "at": 0,
+        "text": "B"
+      }
+    ],
+    "allInputsMatchSchema": true,
+    "expected": {
+      "accepted": false,
+      "unchanged": "A"
+    },
+    "explanation": "The first step would leave an empty string. The second step cannot rescue an invalid intermediate value."
+  },
+  {
+    "id": "no-prefix",
+    "label": "Reject the whole invalid sequence",
+    "before": "AB",
+    "settings": {},
+    "inputs": [
+      {
+        "kind": "append",
+        "text": "!"
+      },
+      {
+        "kind": "insert",
+        "at": 4,
+        "text": "?"
+      }
+    ],
+    "allInputsMatchSchema": true,
+    "expected": {
+      "accepted": false,
+      "unchanged": "AB"
+    },
+    "explanation": "After the first edit the last gap is 3. No valid prefix becomes a proposal."
+  }
+]

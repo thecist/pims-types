@@ -1,5 +1,7 @@
 # PIMS data types
 
+See the [draft input standards](standards/README.md) for independent operation IDs, group claims and offline behavior checks. The existing releases and pins remain unchanged.
+
 This collection owns Duration, TagSet and String, their public identities, exact pins and the type contract. The [host](https://github.com/thecist/pims) consumes verified installations. [pims-cli](https://github.com/thecist/pims-cli) handles signing, verification, installation and registry access. [Renderers](https://github.com/thecist/pims-renderers) choose which exact releases they can edit.
 
 ## Install 3.0.0

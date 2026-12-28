@@ -1,7 +1,7 @@
 // Opt-in integration exercise against sibling checkouts. No project signing
 // identities, release directories, interactive sessions or live grants.
 import { generateKeyPairSync } from 'node:crypto';
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -9,7 +9,7 @@ import { buffer } from 'node:stream/consumers';
 import { pathToFileURL } from 'node:url';
 import { gzipSync } from 'node:zlib';
 
-const host = resolve(process.env.PIMS_TEST_HOST || '../PIMS');
+export const host = resolve(process.env.PIMS_TEST_HOST || (existsSync('../pims') ? '../pims' : '../PIMS'));
 const cli = resolve(process.env.PIMS_TEST_CLI || '../pims-cli');
 const load = (root, path) => import(pathToFileURL(join(root, path)).href);
 const { createIdentity, signRelease } = await load(cli, 'dist/author/crypto.js');
@@ -18,7 +18,7 @@ const { verifyCandidate, loadTypes } = await load(host, 'host/types/tooling.js')
 export const { isolatedStore, request, session, grantRead, revokeRead } = await load(host, 'test/support.js');
 const { pack } = createRequire(join(host, 'package.json'))('tar-stream');
 
-async function bundleFor(dir, type, format) {
+export async function bundleFor(dir, type, format, standards) {
   const tar = pack();
   const bytes = buffer(tar);
   // Milliseconds use a distinct, test-only pin. Never register them as the
@@ -26,6 +26,7 @@ async function bundleFor(dir, type, format) {
   const version = format && type==='tag-set' ? '2.0.0' : '0.0.0';
   const metadata = { name: '@fixture/'+type, type: 'module', exports: './index.js', version };
   if (format) metadata.pimsMerge = format;
+  if (standards !== undefined) metadata.pimsStandards = standards;
   if (format && type === 'tag-set') metadata.pimsInterpret = 'pims.operations.v1';
   tar.entry({ name: 'package/package.json' }, JSON.stringify(metadata));
   const staged = resolve('dist',format ? 'resolutions' : 'api2',type);
@@ -40,13 +41,13 @@ async function bundleFor(dir, type, format) {
   return {pin,file};
 }
 
-export async function fixture(t, names=['string'], format) {
+export async function fixture(t, names=['string'], format, standards = {}) {
   const root = mkdtempSync(join(tmpdir(),'pims-types-test-'));
   t.after(() => rmSync(root, {recursive:true,force:true}));
   const sources = [], pins = {};
   for (const name of names) {
     const dir = mkdtempSync(join(root,'fixture-'));
-    const {pin,file} = await bundleFor(dir,name,typeof format==='object'?format[name]:format);
+    const {pin,file} = await bundleFor(dir,name,typeof format==='object'?format[name]:format,standards[name]);
     sources.push([file,dir]);
     pins[name]=pin;
   }
