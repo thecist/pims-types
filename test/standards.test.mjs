@@ -4,14 +4,14 @@ import { readFileSync } from 'node:fs';
 import Ajv from 'ajv/dist/2020.js';
 
 const read = path => JSON.parse(readFileSync(path,'utf8'));
-const profiles = { string:'text', duration:'duration', 'tag-set':'tags' };
-const validator = new Ajv({strict:true});
+const profiles = { string:'text', markdown:'text', duration:'duration', 'tag-set':'tags' };
+const validator = new Ajv({strict:true}).addKeyword('x-pims-graphemeLength');
 // Each type keeps this configuration for every claim and sequence.
-const suiteSettings = {string:Object.freeze({}),duration:Object.freeze({}),'tag-set':Object.freeze({})};
+const suiteSettings = {string:Object.freeze({}),markdown:Object.freeze({}),duration:Object.freeze({}),'tag-set':Object.freeze({})};
 
 for (const [name, ns] of Object.entries(profiles)) {
-  test('INPUT-01–05 ' + ns + ' published input shapes and observable effects', async () => {
-    const base = '../dist/' + (ns === 'duration' ? 'packages/' : 'next/') + name + '/';
+  test('INPUT-01–05 ' + name + ' published input shapes and observable effects', async () => {
+    const base = '../dist/next/' + name + '/';
     const machine = (await import(base + 'index.js')).default;
     const pkg = read(new URL(base + 'package.json',import.meta.url));
     assert.equal(Object.hasOwn(pkg,'pimsStandards'),false,'no release claim without signing');
@@ -54,7 +54,7 @@ test('INPUT-08 configured examples exercise the type independently of the portab
   for (const {operation,before,input,settings,after,reject,message} of read('test/configured-inputs.json')) {
     const ns = operation.split('.')[1];
     const name = Object.keys(profiles).find(key=>profiles[key]===ns);
-    const base = '../dist/'+(name==='duration'?'packages/':'next/')+name+'/';
+    const base = '../dist/next/'+name+'/';
     const machine = (await import(base+'index.js')).default;
     const op = read('standards/'+ns+'.json').operations.find(o=>o.id===operation);
     assert.equal(validator.compile(op.inputSchema)(input),true,operation);

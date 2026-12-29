@@ -187,3 +187,59 @@ test('TAGSET-04 INPUT-08 preserve existing type policy and check final configure
   assert.throws(()=>tags.interpret([],{...change(['x'],['x']),more:[]},{}));
   assert.deepEqual(tags.interpret(['x'],change(['x'],['x']),{maxTags:1}).operations.reduce(tags.apply,['x']),['x']);
 });
+
+test('INPUT-13 optional visible bounds describe the same Unicode 17 values as validate',()=>{
+  const schema=next.describe({minLength:1,maxLength:1});
+  assert.deepEqual(schema['x-pims-graphemeLength'],{minimum:1,maximum:1,unicode:'17.0.0'});
+  assert.equal(next.validate('👩‍💻',{minLength:1,maxLength:1}),true);
+  assert.equal(next.validate('👩‍💻!',{minLength:1,maxLength:1}),false);
+  assert.equal(old.describe({})['x-pims-graphemeLength'],undefined);
+});
+
+const rejected = pattern => error => error.kind==='pims.rejection.v1' && pattern.test(error.message);
+test('INPUT-12 TAGSET-04 structured tag errors explain the existing policy without losing intent',()=>{
+  const before=Object.freeze(['x']);
+  for (const name of ['', '   ']) {
+    assert.throws(()=>tags.interpret(before,change([name],[]),{}),rejected(/blank/));
+    assert.throws(()=>tags.interpret(before,change([],[name]),{}),rejected(/blank/));
+  }
+  assert.throws(()=>tags.interpret(before,change([' y '],[]),{}),rejected(/spaces/));
+  assert.throws(()=>tags.interpret(before,change(['y'],[]),{maxTags:1}),rejected(/at most 1 tag/));
+  assert.throws(()=>tags.interpret(before,change(['y'],['x']),{allowedTags:['x']}),rejected(/allowed/));
+  assert.deepEqual(tags.interpret(before,change(['y'],['x','y']),{maxTags:1}).operations.reduce(tags.apply,before),['y']);
+  assert.equal(tags.validate([' '],{}),false);
+  assert.throws(()=>tags.validate([' '],{},true),rejected(/blank/));
+  assert.deepEqual(before,['x']);
+});
+
+test('INPUT-12 Duration explains limits, malformed units and unsafe adjustments',async()=>{
+  const duration=(await import('../dist/next/duration/index.js')).default;
+  const before=Object.freeze({milliseconds:50}), limits={maxMilliseconds:60000};
+  const set = milliseconds => ({kind:'set',milliseconds});
+  assert.throws(()=>duration.interpret(before,set(60001),limits),rejected(/at most 60000 milliseconds/));
+  assert.throws(()=>duration.interpret(before,'+60s',limits),rejected(/at most 60000 milliseconds/));
+  assert.throws(()=>duration.interpret(before,'-51ms',limits),rejected(/negative/));
+  assert.throws(()=>duration.interpret(before,'30 years',limits),rejected(/ms/));
+  assert.throws(()=>duration.interpret(before,set(1.5),limits),rejected(/milliseconds/));
+  assert.equal(duration.validate({milliseconds:-1},limits),false);
+  assert.throws(()=>duration.validate({milliseconds:60001},limits,true),rejected(/at most 60000/));
+  assert.deepEqual(duration.interpret(before,'1m',limits),set(60000));
+  assert.deepEqual(before,{milliseconds:50});
+});
+
+test('RENDER-14 Markdown has its own settings and shares the public text coordinates',async()=>{
+  const md=(await import('../dist/next/markdown/index.js')).default;
+  assert.equal(md.validate('👩‍💻',{characterLimit:1}),true);
+  assert.equal(md.validate('👩‍💻!',{characterLimit:1}),false);
+  assert.equal(md.validate('A',{maxLength:1}),false);
+  assert.equal(md.apply('# A👩‍💻B',md.interpret('# A👩‍💻B',remove(3,4),{})),'# AB');
+  assert.deepEqual(md.describe({characterLimit:4})['x-pims-graphemeLength'],{minimum:0,maximum:4,unicode:'17.0.0'});
+});
+
+test('INPUT-12 unexpected errors never become helpful domain rejections',async()=>{
+  const duration=(await import('../dist/next/duration/index.js')).default;
+  const fault=new TypeError('unexpected internal error');
+  const broken={get kind(){throw fault;},milliseconds:1};
+  assert.throws(()=>tags.interpret([],broken,{}),error=>error===fault);
+  assert.throws(()=>duration.interpret({milliseconds:0},broken,{}),error=>error===fault);
+});

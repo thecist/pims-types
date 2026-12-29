@@ -5,6 +5,7 @@
   "engines": { "node": ">=24" },
   "scripts": {
     "build": "tsc && node scripts/stage-v2.mjs && node scripts/stage-release.mjs",
+    "demo:markdown": "npm run build && node --test test/interoperability.integration.mjs",
     "reference": "node scripts/reference.mjs",
     "test": "npm run build && node --test dist/test/*.test.js test/duration-targets.test.mjs test/release.test.mjs test/standards.test.mjs test/next-inputs.test.mjs test/reference.test.mjs",
     "test:standards": "npm run build && node --test test/standards.test.mjs test/standards.integration.mjs",
