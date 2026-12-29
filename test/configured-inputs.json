@@ -1,5 +1,43 @@
 [
   {
+    "operation": "pims.text.append@1",
+    "before": "",
+    "input": {"kind":"append","text":"👩‍💻"},
+    "settings": {"maxLength":1},
+    "after": "👩‍💻"
+  },
+  {
+    "operation": "pims.text.insert@1",
+    "before": "👩💻",
+    "input": {"kind":"insert","at":1,"text":"\u200d"},
+    "settings": {"minLength":2},
+    "reject": true,
+    "message": "This edit would leave 1 character. This field requires at least 2."
+  },
+  {
+    "operation": "pims.text.delete@1",
+    "before": "🇳X🇬",
+    "input": {"kind":"delete","start":1,"end":2},
+    "settings": {"minLength":2},
+    "reject": true,
+    "message": "This edit would leave 1 character. This field requires at least 2."
+  },
+  {
+    "operation": "pims.text.append@1",
+    "before": "e",
+    "input": {"kind":"append","text":"\u0301"},
+    "settings": {"maxLength":1},
+    "after": "e\u0301"
+  },
+  {
+    "operation": "pims.text.append@1",
+    "before": "👩‍💻",
+    "input": {"kind":"append","text":"!"},
+    "settings": {"maxLength":1},
+    "reject": true,
+    "message": "This edit would leave 2 characters. This field allows at most 1."
+  },
+  {
     "operation": "pims.tags.change@1",
     "before": [],
     "input": {"kind":"TagsChanged","add":[""],"remove":[]},

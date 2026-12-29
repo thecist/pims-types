@@ -28,8 +28,11 @@ export async function bundleFor(dir, type, format, standards) {
   if (format) metadata.pimsMerge = format;
   if (standards !== undefined) metadata.pimsStandards = standards;
   if (format && type === 'tag-set') metadata.pimsInterpret = 'pims.operations.v1';
-  tar.entry({ name: 'package/package.json' }, JSON.stringify(metadata));
   const staged = resolve('dist',standards && type!=='duration' ? 'next' : format ? 'resolutions' : 'api2',type);
+  if (standards && type==='string') {
+    metadata.pimsRejections=JSON.parse(readFileSync(join(staged,'package.json'))).pimsRejections;
+  }
+  tar.entry({ name: 'package/package.json' }, JSON.stringify(metadata));
   for (const name of readdirSync(staged)) {
     if (name!=='package.json') tar.entry({ name: 'package/' + name }, readFileSync(join(staged, name)));
   }

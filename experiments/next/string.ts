@@ -1,24 +1,42 @@
 import base from '../v2/string.js';
-import previous from '../resolutions/string.js';
-import {positionEdit} from '../resolutions/graphemes.js';
-import {validSettings, type Edit, type Settings} from '../../types/string.js';
+import {merge} from './reconcile.js';
+import {apply, span, type Edit, type Settings} from '../../types/string.js';
+import {describe, positions, problem, reject, validate} from './visible.js';
+import {dialect} from '../../contracts/v2/contract.js';
 import type {ResolutionType} from '../../contracts/v2/resolutions/contract.js';
 
-// Public positions count extended grapheme clusters. The existing range engine
-// records code points. Its private adapter always protects whole clusters.
-// Never use field settings to select a position unit or convert during replay.
-const protectedRanges = {useGraphemeClusters:true} as const;
+// Convert once, before recording an edit. Applying or replaying that edit
+// always uses code points, even if the operation itself joins characters.
+function translate(input:Edit,stops:ReturnType<typeof positions>):Edit {
+  const size=stops.count;
+  try {
+    span(input,size);
+  } catch (error) {
+    if (error instanceof RangeError) {
+      reject('Choose a position from 0 to '+size+' or a nonempty range within those positions.');
+    }
+    if (error instanceof TypeError) reject('Enter complete Unicode text.');
+    throw error;
+  }
+  if (input.kind==='append'||input.kind==='prepend') return {...input};
+  if (input.kind==='insert') return {...input,at:stops.point(input.at)};
+  return {...input,start:stops.point(input.start),end:stops.point(input.end)};
+}
+
 const string:ResolutionType<Edit,string,Edit,Settings> = {
   ...base,
+  describe: settings=>({$schema:dialect,...describe(settings)}),
+  validate,
   interpret(value,input,settings) {
-    if (!base.validate(value,settings)) throw new TypeError('Invalid String or settings.');
-    if (!input || typeof input !== 'object' || Array.isArray(input)) throw new TypeError('Expected a String input.');
-    const edit = positionEdit(value,input,protectedRanges);
-    return base.interpret(value,edit,settings);
+    if (typeof value!=='string' || /[\uD800-\uDFFF]/u.test(value)) reject('Enter complete Unicode text.');
+    if (!input || typeof input!=='object' || Array.isArray(input)) reject('Expected a String input.');
+    const stops=positions(value);
+    if (problem(value,settings,stops.count)) reject('The starting text does not fit this field.');
+    const edit=translate(input,stops);
+    const reason=problem(apply(value,edit),settings);
+    if (reason) reject(reason);
+    return edit;
   },
-  merge(value,committed,proposed,settings) {
-    if (!validSettings(settings)) throw new TypeError('Invalid String settings.');
-    return previous.merge(value,committed,proposed,{...settings,...protectedRanges});
-  }
+  merge
 };
 export default string;

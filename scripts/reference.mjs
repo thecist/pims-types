@@ -4,7 +4,8 @@ import Ajv from 'ajv/dist/2020.js';
 const read = name => readFileSync('standards/'+name,'utf8');
 const source = ns => JSON.parse(read(ns+'.json'));
 const escape = s => s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
-const json = (value,indent=0) => escape(JSON.stringify(value,null,indent));
+const json = (value,indent=0) => escape(JSON.stringify(value,null,indent)
+  .replaceAll('"\u200d"','"\\u200d"').replaceAll('"\u0301"','"\\u0301"'));
 const download = (name,title) => `<a class="get" download="${name}.json" href="data:application/json;base64,${Buffer.from(read(name+'.json')).toString('base64')}">${title} ↓</a>`;
 const validator=new Ajv({strict:true});
 const shapes=new Map();
@@ -69,10 +70,15 @@ const material = {
     ['Reject the entire batch','After appending, the last gap is 3. The second input fails, so neither edit is submitted.']
   ],
   configured:[
+    ['Text · One emoji fits','Woman, U+200D and laptop form one visible character. That uses the single available place.'],
+    ['Text · An insertion makes the text shorter','U+200D joins 👩 and 💻 into 👩‍💻. The result has one character, below the minimum of two.'],
+    ['Text · Three become one','Deleting X brings two regional indicators together. They would form the single flag 🇳🇬.'],
+    ['Text · Add an accent at the limit','U+0301 attaches to the preceding e. The text still contains one character.'],
+    ['Text · One character too many','The exclamation mark would occupy its own position after the emoji.'],
     ['Tags · Empty name','The shape accepts an empty string. This TagSet requires a nonempty name.'],
-    ['Text · Keep at least one','Removing the only letter would leave fewer than one code point.'],
+    ['Text · Keep at least one','Removing the only letter would leave fewer than one visible character.'],
     ['Text · Replace in one step','The replacement never leaves an empty intermediate value.'],
-    ['Text · Full field','An extra character would exceed the configured limit of three code points.'],
+    ['Text · Full field','An extra character would exceed the configured limit of three visible characters.'],
     ['Text · Single line','This field disallows the line break.'],
     ['Text · No more space','Prepending would exceed the configured length.'],
     ['Tags · Make room first','Removing x frees the one available slot before y is added.'],
@@ -96,7 +102,9 @@ function examples(key,cases,id) {
     const fields=[
       ...(c.settings && Object.keys(c.settings).length?[['Settings',c.settings]]:[]),
       [c.inputs?'Inputs':'Input',c.inputs??c.input],
-      ['Matches schema',valid],[rejected?'Unchanged':'After',rejected?before:c.expected?.value??c.after]
+      ['Matches schema',valid],
+      ...(c.message?[['String says',c.message]]:[]),
+      [rejected?'Unchanged':'After',rejected?before:c.expected?.value??c.after]
     ];
     return `<details class="case" ${i===0?'open':''}><summary><span>${escape(title)}</span><b class="${rejected?'reject':'accept'}">${label}</b><code>Before  ${json(before)}</code></summary>
       <div class="body"><dl>${fields.map(([k,v])=>`<dt>${k}</dt><dd><code>${json(v)}</code></dd>`).join('')}</dl><p>${escape(reason)}</p></div></details>`;
@@ -151,7 +159,9 @@ ${body}<section id="sequences"><header><h2>Text sequences</h2>
 ${examples('sequences',sequences)}</section>
 <section id="fields"><header><h2>Configured fields</h2>
 <p>Types choose defaults and validation. The configured JSON Schema describes the field’s values. A valid input can still produce a value the field rejects.</p>
-<p>String positions always count visible characters in this draft. Its existing JSON Schema length bounds count code points. The emoji above occupies one position and three code points.</p>
+<p>String uses the same visible characters for positions and length limits. After each edit it recounts the complete result. An insertion can make text shorter when it joins two characters.</p>
+<div class="flow"><code>👩💻</code><strong>insert U+200D at 1</strong><span>→</span><code>👩‍💻</code></div>
+<p>The examples below are separate type tests. A full conformance run uses one settings object for every operation. The default here is <code>{}</code>.</p>
 </header>${examples('configured',configured)}</section>
 <section id="responsibility"><header><h2>Who handles a problem?</h2></header>
 <table><thead><tr><th>What went wrong</th><th>Responsible party</th></tr></thead><tbody>
@@ -159,6 +169,7 @@ ${examples('sequences',sequences)}</section>
 <tr><td>Correct operation interpreted incorrectly</td><td>Data type author</td></tr>
 <tr><td>Ambiguous expected behavior</td><td>Operation spec author</td></tr>
 <tr><td>Incorrectly preserved history or permissions</td><td>PIMS host</td></tr></tbody></table>
+<p>String explains a field rejection. The host carries the message to the renderer, which displays it alongside the draft. Access errors and unexpected runtime failures have separate host messages.</p>
 <p>Compare the intended selection with the submitted input, then replay that input with the same version, starting value and field settings. In <code>aaa</code>, removing the first or last letter gives the same visible result. Keeping the original selection can prevent a future merge from targeting the wrong letter.</p></section>
 <section id="offline"><header><h2>Offline use</h2></header>
 <p>Each signed type can carry a verified copy of its chosen definitions. The host advertises exact operations at <code>GET /v1/types</code>. Recover a bundle through <code>POST /v1/types/standards</code> or <code>pims standards:export</code> with the installed type and pin.</p>

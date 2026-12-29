@@ -4,6 +4,7 @@ import next from '../dist/next/string/index.js';
 import tags from '../dist/next/tag-set/index.js';
 import old from '../dist/packages/string/index.js';
 import oldTags from '../dist/packages/tag-set/index.js';
+import {offsets} from '../dist/packages/string/graphemes.js';
 import {vectors} from '../dist/test/grapheme-vectors.js';
 
 const remove = (start,end) => ({kind:'delete',start,end});
@@ -37,7 +38,7 @@ test('STRING-14 INPUT-08 no public toggle, configured value rules remain authori
   }
   assert.throws(()=>edit('A👩‍💻B',remove(1,2),{minLength:3}));
   assert.equal(edit('A👩‍💻B',remove(1,2),{minLength:2}),'AB');
-  assert.equal(next.describe({maxLength:5}).maxLength,5);
+  assert.equal(next.describe({maxLength:5}).maxLength,undefined);
   assert.throws(()=>edit('a',{kind:'append',text:'\n'},{allowNewlines:false}));
   assert.throws(()=>edit('a',{kind:'insert',at:1,text:'\ud800'}));
   assert.throws(()=>edit('a',{kind:'insert',at:0.5,text:'a'}));
@@ -48,6 +49,9 @@ test('STRING-14 Unicode 17 each grapheme in all 766 conformance examples is addr
   assert.equal(vectors.length,766);
   for (const [points,stops] of vectors) {
     const value=String.fromCodePoint(...points);
+    const n=stops.length-1;
+    assert.equal(next.validate(value,{minLength:n,maxLength:n}),true);
+    assert.equal(next.validate(value,{maxLength:n-1}),false);
     for (let i=0; i+1<stops.length; i++) {
       assert.equal(edit(value,remove(i,i+1)),
         String.fromCodePoint(...points.slice(0,stops[i]),...points.slice(stops[i+1])));
@@ -68,6 +72,93 @@ test('STRING-14 rebase after a shift and refuse a split after a concurrent join'
       assert.notEqual(option.effectiveEdits.reduce(next.apply,'a\u0301b'),'\u0301b');
     }
   }
+});
+
+test('STRING-15 length limits count complete clusters, including across the edit',()=>{
+  const one={minLength:1,maxLength:1};
+  for (const value of ['👩‍💻','e\u0301','🇳🇬','\r\n']) {
+    assert.equal(next.validate(value,one),true);
+    assert.equal(old.validate(value,one),false);
+    assert.equal(edit('x',{kind:'replace',start:0,end:1,text:value},one),value);
+    assert.equal(next.validate(value+'x',one),false);
+  }
+  assert.equal(edit('e',{kind:'append',text:'\u0301'},one),'e\u0301');
+  assert.equal(next.validate('e\u0301'.repeat(65536),{}),true);
+  assert.equal(next.validate('a'.repeat(65537),{}),false);
+  const schema=next.describe(one);
+  assert.match(schema.description,/1.*1.*grapheme/i);
+  assert.equal(schema.maxLength,undefined);
+  assert.equal(schema.minLength,undefined);
+  assert.equal(next.validate('',{maxLength:0}),true);
+  assert.equal(next.validate('x',{maxLength:0}),false);
+});
+
+test('STRING-15 cluster boundaries survive window edges and very long combining runs',()=>{
+  const before='x'.repeat(509);
+  for (const [points] of vectors) {
+    const value=before+String.fromCodePoint(...points)+'y';
+    const all=[...value];
+    // Independent full-document segmentation covers cases that join the prefix.
+    const expected=offsets(value,{useGraphemeClusters:true});
+    assert.equal(next.validate(value,{minLength:expected.length-1,maxLength:expected.length-1}),true);
+    for(let i=before.length-1;i<expected.length-1;i++){
+      assert.equal(edit(value,remove(i,i+1)),all.slice(0,expected[i]).concat(all.slice(expected[i+1])).join(''));
+    }
+  }
+  const joined='a'+'\u0301'.repeat(4096);
+  assert.equal(edit(joined+'🧑‍🎓',remove(0,1),{maxLength:2}),'🧑‍🎓');
+});
+
+test('STRING-15 INPUT-12 count the result and explain a join, a deletion or a forbidden line break',()=>{
+  const before='👩💻', join={kind:'insert',at:1,text:'\u200d'};
+  assert.equal(edit(before,join,{}),'👩‍💻');
+  const rejection = message => e => e.kind==='pims.rejection.v1' && e.message===message;
+  assert.throws(()=>edit(before,join,{minLength:2}),rejection('This edit would leave 1 character. This field requires at least 2.'));
+  assert.throws(()=>edit('🇳X🇬',remove(1,2),{minLength:2}),rejection('This edit would leave 1 character. This field requires at least 2.'));
+  assert.throws(()=>edit('👩‍💻',{kind:'append',text:'x'},{maxLength:1}),
+    rejection('This edit would leave 2 characters. This field allows at most 1.'));
+  assert.throws(()=>edit('a',{kind:'append',text:'\n'},{allowNewlines:false}),
+    rejection('This field does not allow line breaks.'));
+  assert.deepEqual(join,{kind:'insert',at:1,text:'\u200d'});
+});
+
+test('STRING-15 STRING-13 merge measures the rebased value and retains independent work at capacity',()=>{
+  const limits={maxLength:3,autoResolveConflicts:true};
+  const base='a👩‍💻',head=next.interpret(base,{kind:'append',text:'!'},limits);
+  const capital=next.interpret(base,{kind:'replace',start:0,end:1,text:'A'},limits);
+  const add=next.interpret(base,{kind:'insert',at:2,text:'?'},limits);
+  const plan=next.merge(base,[head],[capital,add],limits);
+  const choice=plan.resolutions.find(r=>r.id===plan.selectedId);
+  assert.equal(choice.kind,'Partial');
+  assert.deepEqual(choice.unresolvedIndices,[1]);
+  assert.equal(choice.effectiveEdits.reduce(next.apply,base+'!'),'A👩‍💻!');
+  const accent=next.interpret(base,{kind:'insert',at:1,text:'\u0301'},limits);
+  const mixed=next.merge(base,[head],[accent,{kind:'append',text:'?'}],limits);
+  const partial=mixed.resolutions.find(r=>r.id===mixed.selectedId);
+  assert.equal(partial.kind,'Partial');
+  assert.deepEqual(partial.unresolvedIndices,[1]);
+  assert.equal(partial.effectiveEdits.reduce(next.apply,base+'!'),'a\u0301👩‍💻!');
+  const full=next.merge(base,[head],[accent],limits);
+  const applied=full.resolutions.find(r=>r.id===full.selectedId);
+  assert.equal(applied.kind,'Apply');
+  assert.equal(applied.effectiveEdits.reduce(next.apply,base+'!'),'a\u0301👩‍💻!');
+});
+
+test('STRING-15 STRING-13 full visible fields preserve all independent edits during capacity review',()=>{
+  const large='😀'.repeat(65535),limit={autoResolveConflicts:true};
+  const head=[{kind:'append',text:'!'}];
+  const blocked={kind:'append',text:'?'};
+  const independent=Array.from({length:63},(_,i)=>({kind:'replace',start:i*2,end:i*2+1,text:'Z'}));
+  const plan=next.merge(large,head,[blocked,...independent],limit);
+  const choice=plan.resolutions.find(r=>r.id===plan.selectedId);
+  assert.equal(choice.kind,'Partial');
+  assert.deepEqual(choice.unresolvedIndices,[0]);
+  assert.equal(choice.effectiveEdits.length,63);
+  const joined=next.merge(large+'e',[{kind:'append',text:'\u0301'}],[...independent,remove(65535,65536)],limit);
+  const safe=joined.resolutions.find(r=>r.id===joined.selectedId);
+  assert.equal(safe.kind,'Partial');
+  assert.deepEqual(safe.unresolvedIndices,[63]);
+  assert.equal(safe.effectiveEdits.length,63);
 });
 
 test('TAGSET-04 remove first, keep duplicates and neutral intent, never revive a concurrent removal',()=>{

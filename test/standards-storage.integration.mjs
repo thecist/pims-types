@@ -66,6 +66,51 @@ test('INPUT-05 read-only discovery, atomic rejection, ordered interpretation and
   assert.deepEqual(await request(destination.app,'GET','/v1/workspace/export',receiver),after);
 });
 
+test('STRING-15 INPUT-12 configured writes, rejected joins, permissions and history stay consistent',async t=>{
+  assert.ok(process.env.PIMS_TEST_DATABASE_URL);
+  const cli=resolve(process.env.PIMS_TEST_CLI || '../pims-cli','dist/author/standards.js');
+  const {compileStandards}=await import(pathToFileURL(cli).href);
+  const source=JSON.parse(readFileSync('standards/text.json','utf8'));
+  const bundle=compileStandards(source,generateKeyPairSync('ed25519').privateKey);
+  const {types,pin,reopen}=await fixture(t,['string'],'pims.resolutions.v1',{string:bundle});
+  const workspace=randomUUID(), start=await isolatedStore(t);
+  const {app}=await start(workspace,'owner',types);
+  const owner=await session(app,'owner'), reader=await session(app,'reader');
+  const table=await request(app,'POST','/v1/tables',owner,{name:'Names'},201);
+  const root='/v1/tables/'+table.id;
+  await grantRead(app,root,owner,'reader');
+  const create=(name,settings)=>request(app,'POST',root+'/fields',owner,{name,
+    binding:{pin,settings,required:false,approval:'automatic'}},201);
+  const tiny=await create('Icon',{maxLength:1});
+  const pair=await create('Pair',{minLength:2});
+  const row=await request(app,'POST',root+'/rows',owner,
+    {values:{[tiny.id]:'👩‍💻',[pair.id]:'👩💻'}},201);
+  const cell=id=>root+'/rows/'+row.id+'/cells/'+id;
+  const submit=(id,inputs,status,token=owner)=>request(app,'POST',cell(id)+'/proposals',token,
+    {baseVersion:1,inputs,proposalId:randomUUID(),revision:1},status);
+  const snapshot=target=>request(target,'GET','/v1/workspace/export',owner);
+  const before=await snapshot(app);
+  const joiner={kind:'insert',at:1,text:'\u200d'};
+  const denied=await submit(pair.id,[joiner],403,reader);
+  assert.notEqual(denied.error,'type_rejected');
+  const rejected=await submit(pair.id,[joiner],400);
+  assert.deepEqual(rejected,{error:'type_rejected',error_description:'This edit would leave 1 character. This field requires at least 2.'});
+  const full=await submit(tiny.id,[{kind:'replace',start:0,end:1,text:'x'},{kind:'append',text:'y'}],400);
+  assert.deepEqual(full,{error:'type_rejected',error_description:'This edit would leave 2 characters. This field allows at most 1.'});
+  const raw=await request(app,'POST',root+'/rows',owner,{values:{[tiny.id]:'👩💻'}},400);
+  assert.equal(raw.error,'type_rejected');
+  assert.match(raw.error_description,/2 characters.*at most 1/);
+  assert.deepEqual(await snapshot(app),before);
+  assert.equal((await request(app,'GET',cell(pair.id),owner)).state.value,'👩💻');
+  await submit(tiny.id,[{kind:'replace',start:0,end:1,text:'e\u0301'}],200);
+  const saved=await request(app,'GET',cell(tiny.id),owner);
+  assert.equal(saved.state.value,'e\u0301');
+  assert.deepEqual(saved.proposals[0].submission.edits,[{kind:'replace',start:0,end:3,text:'e\u0301'}]);
+  const after=await snapshot(app);
+  const again=await start(workspace,'owner',await reopen());
+  assert.deepEqual(await snapshot(again.app),after);
+});
+
 test('TAGSET-01–04 INPUT-10 retain ordered edits and a neutral overlap across concurrent removal',async t=>{
   assert.ok(process.env.PIMS_TEST_DATABASE_URL,'Supply an isolated PostgreSQL database.');
   const cli=resolve(process.env.PIMS_TEST_CLI || '../pims-cli','dist/author/standards.js');

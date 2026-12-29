@@ -1,5 +1,5 @@
 // Produce the flat npm inputs for this release without signing or publishing.
-import {readFileSync, writeFileSync, mkdirSync, readdirSync} from 'node:fs';
+import {readFileSync, writeFileSync, mkdirSync, readdirSync, unlinkSync} from 'node:fs';
 import {mergeFormat, versionedMergeFormat, interpretFormat} from '../dist/contracts/v2/resolutions/contract.js';
 
 const read = path => readFileSync(path, 'utf8');
@@ -42,16 +42,39 @@ for (const name of names) {
   if (name === 'duration') continue;
   const next = 'dist/next/' + name + '/';
   mkdirSync(next,{recursive:true});
-  files.set('package.json',JSON.stringify({...metadata,version:'0.0.0'},null,2)+'\n');
+  const extra = name==='string' ? {pimsRejections:'pims.rejection.v1'} : {};
+  files.set('package.json',JSON.stringify({...metadata,version:'0.0.0',...extra},null,2)+'\n');
   for (const ext of ['.js','.d.ts']) {
-    files.set('previous'+ext,files.get('index'+ext));
+    if (name==='string') {
+      // Bind every candidate and both branches of the existing range engine
+      // to the next validator without modifying the signed release sources.
+      files.set('visible'+ext,read('dist/experiments/next/visible'+ext)
+        .replaceAll('../../types/string.js','./value.js')
+        .replaceAll('../resolutions/','./'));
+      files.set('base'+ext,files.get('base'+ext).replaceAll('./value.js','./visible.js'));
+      files.set('reconcile'+ext,read('dist/experiments/next/reconcile'+ext)
+        .replaceAll('../../types/string.js','./value.js')
+        .replaceAll('../resolutions/','./')
+        .replaceAll('../v2/string.js','./base.js')
+        .replaceAll('../../contracts/v2/resolutions/contract.js','./resolution.js'));
+    }
+    if (name==='tag-set') files.set('previous'+ext,files.get('index'+ext));
     files.set('index'+ext,read('dist/experiments/next/'+name+ext)
+      .replaceAll('../../contracts/v2/contract.js','./contract.js')
       .replaceAll('../resolutions/'+name+'.js','./previous.js')
       .replaceAll('../resolutions/graphemes.js','./graphemes.js')
       .replaceAll('../v2/'+name+'.js','./base.js')
       .replaceAll('../../types/'+name+'.js','./value.js')
       .replaceAll('../../contracts/v2/resolutions/contract.js','./resolution.js'));
   }
-  for (const file of readdirSync(next)) if (!files.has(file)) throw Error('Unexpected next type file '+file);
+  for (const file of readdirSync(next)) {
+    if (files.has(file)) continue;
+    // Incremental upgrades can leave two obsolete copies of the 3.0.0
+    // entry point. Retire only exact generated copies, never unknown files.
+    if (name==='string' && ['previous.js','previous.d.ts'].includes(file) &&
+        read(next+file)===read(dest+file.replace('previous','index'))) {
+      unlinkSync(next+file);
+    } else throw Error('Unexpected next type file '+file);
+  }
   for (const [file,content] of files) writeFileSync(next+file,content);
 }

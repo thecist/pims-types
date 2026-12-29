@@ -54,6 +54,10 @@ test('INPUT-05–07 install, lose the publishing site, move the installation and
     const edit = types.run(pins.string,'interpret',full,{kind:'delete',start:end-1,end},{});
     assert.equal(types.run(pins.string,'apply',full,edit),full.slice(0,-unit.length));
   }
+  const full='e\u0301'.repeat(65536);
+  const binding={pin:pins.string,settings:{maxLength:65536}};
+  const last={kind:'delete',start:65535,end:65536};
+  assert.equal(interpret(types,binding,present(full),{inputs:[last]}).proposed.value,full.slice(0,-2));
   assert.equal(interpret(types,{pin:pins.string,settings:{}},present('abc'),
     {inputs:[{kind:'replace',start:1,end:2,text:'!'}]}).proposed.value,'a!c');
   const pin = join(root,'pin.json'), out = join(root,'export.json');
@@ -63,7 +67,14 @@ test('INPUT-05–07 install, lose the publishing site, move the installation and
   const mirror = join(root,'mirror.json');
   write(mirror,read(out));
   assert.equal(run('standards:verify',mirror,hash).standardsDigest,hash);
-  assert.equal(run('standards:check',mirror,hash,move,pin).operations.length,5);
+  const report=run('standards:check',mirror,hash,move,pin);
+  assert.equal(report.operations.length,5);
+  assert.deepEqual(report.settings,{});
+  const settingsFile=join(root,'suite.json');
+  write(settingsFile,{maxLength:200});
+  assert.deepEqual(run('standards:check',mirror,hash,move,pin,settingsFile).settings,{maxLength:200});
+  write(settingsFile,{minLength:1});
+  assert.throws(()=>run('standards:check',mirror,hash,move,pin,settingsFile),/example/);
   const request = join(root,'request.json'), subset = join(root,'lock.json');
   write(request,{standards:['pims.text.replace@1']});
   const subsetHash = run('standards:lock',request,subset,mirror,hash).standardsDigest;
@@ -72,6 +83,10 @@ test('INPUT-05–07 install, lose the publishing site, move the installation and
   const staged = join(root,'package.json');
   run('standards:embed',subset,subsetHash,'dist/next/string/package.json',staged);
   assert.deepEqual(read(staged).pimsStandards,read(subset));
+  const configured=join(root,'configured.json');
+  run('standards:embed',mirror,hash,'dist/next/string/package.json',configured,settingsFile);
+  assert.deepEqual(read(configured).pimsStandardSettings,{minLength:1});
+  assert.deepEqual(read(configured).pimsStandards,signed.string);
   const spoof = compileStandards(read('standards/text.json'),generateKeyPairSync('ed25519').privateKey);
   write(mirror,spoof);
   assert.throws(() => run('standards:verify',mirror,hash),/Unexpected bundle digest/);
