@@ -16,7 +16,11 @@ Each operation provides a self-contained JSON Schema 2020-12 input, behavior and
 
 `npm run build` stages [String](../experiments/next/string.ts) and [TagSet](../experiments/next/tag-set.ts) separately under `dist/next`. The version `0.0.0` identifies unsigned fixtures. A publication version has not been selected. The proposed operation IDs are still drafts. No signed 3.0.0 pin, archived source or replay path has changed.
 
-String counts Unicode 17.0 extended grapheme clusters from zero before every input. In `A👩‍💻B`, the woman, zero-width joiner and laptop form one cluster. Deleting `[1,2)` or pressing Backspace immediately after that cluster leaves `AB`. The type converts once to its internal code point edits and protects boundaries during reconciliation. Its public settings have no unit switch. JSON Schema length constraints retain their existing code point units.
+String counts Unicode 17.0 extended grapheme clusters from zero before every input. In `A👩‍💻B`, the woman, zero-width joiner and laptop form one cluster. Deleting `[1,2)` or pressing Backspace immediately after that cluster leaves `AB`. The type converts once to its internal code point edits and protects boundaries during reconciliation. Its public settings have no unit switch. The same clusters count toward `minLength` and `maxLength`. String counts the result after each input, including characters joined across the edit. Appending 👩‍💻 to an empty field with a maximum of one works. Inserting U+200D at gap 1 of 👩💻 leaves only one character. A minimum of two rejects that change and keeps 👩💻.
+
+The configured value schema describes the effective limits in `description` and enforces text and line-break rules. Draft 2020-12 length keywords count code points, so String omits those keywords and enforces the exact bounds in `validate` and `interpret`. The staged range engine checks the same domain for each proposed merge result. Use the staged `dist/next/string` entry point for the complete package.
+
+String opts into `pims.rejection.v1` and supplies plain-text explanations. The host conveys a deliberate rejection as `type_rejected`, keeping runtime failures separate. For example, the failed join above reports “This edit would leave 1 character. This field requires at least 2.”
 
 Tags can occur on both sides. Remove each item, then add each item. A neutral removal and addition are recorded independently and cannot resurrect a concurrent removal. To add first and remove second, submit two inputs. The schema admits any string. The next TagSet retains its existing policy of rejecting empty or padded names in structured inputs and trimming the single-string shortcut.
 
@@ -32,6 +36,8 @@ Tags can occur on both sides. Remove each item, then add each item. A neutral re
 Build the self-contained reference with `npm run reference` and open `dist/PIMS-input-standards.html`. It includes named examples, computed schema results and downloads of the input sources. Run `npm run test:renderers` from this repository after building the CLI and installing dependencies in all four sibling repositories. This cross-check uses the three editors with simulated input events, a real host interpreter and temporarily signed packages.
 
 ## Check without publication
+
+Choose one configuration per complete conformance run. An author may set `pimsStandardSettings` in the type package or supply a settings file to `standards:check`. The default is `{}`. Both successful and rejected inputs use those settings across every operation. The [configured regressions](../test/configured-inputs.json) run separately and do not participate in the portable claims.
 
 Run `npm test` to test all cases against the staged implementations. For host verification, prepare sibling `pims` and `pims-cli` checkouts with dependencies installed and the CLI built. Set `PIMS_TEST_HOST` and `PIMS_TEST_CLI` to override the locations. Then run `npm run test:standards`. The integration test uses temporary keys and a disposable installation. It removes the source, moves the installed packages, extracts a standard, checks one operation and confirms that substitution or incompatible behavior cannot change the active lock. No project key is read.
 

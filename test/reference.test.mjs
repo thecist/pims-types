@@ -21,6 +21,7 @@ test('INPUT-08/10 portable reference includes named examples, diagnostics and ex
   assert.equal(new Set(sections).size,sections.length);
   for (const [,id] of html.matchAll(/href="#([^"]+)"/g)) assert.ok(sections.includes(id),id);
   for(const phrase of ['Invalid shape','Range or field rule','Delete one joined emoji','A👩‍💻B',
-    'Renderer author','Data type author','Operation spec author','PIMS host']) assert.ok(html.includes(phrase));
+    'An insertion makes the text shorter','String says','This edit would leave 1 character. This field requires at least 2.',
+    'one settings object','One emoji fits','Three become one','Renderer author','Data type author','Operation spec author','PIMS host']) assert.ok(html.includes(phrase));
   for(const [,example] of html.matchAll(/<pre>([^<]+)<\/pre>/g)) JSON.parse(example);
 });

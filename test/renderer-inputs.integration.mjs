@@ -39,7 +39,8 @@ test('INPUT-10 STRING-14 TAGSET-04 renderer → signed fixture → interpreter �
   assert.equal(editorFor(field,releases),'string');
   assert.equal(editorFor({typeRef:binding(pins['tag-set'])},releases),'tag-set');
   for(const [codes,expected] of vectors)assert.deepEqual(stops(String.fromCodePoint(...codes)),expected);
-  const start='A👩‍💻B', gesture={kind:'delete',start:1,end:2};
+  let start='A👩‍💻B';
+  const gesture={kind:'delete',start:1,end:2};
   const check=inputs=>{
     assert.deepEqual(inputs,[gesture]);
     const result=interpret(types,field.typeRef,present(start),{inputs});
@@ -61,6 +62,8 @@ test('INPUT-10 STRING-14 TAGSET-04 renderer → signed fixture → interpreter �
     if (method==='GET')return {version:1,state:present(start)};
     assert.match(path,/\/proposals$/);
     sent.push(body.inputs);
+    // Use the actual host field pathway, including the sandbox, on every save.
+    interpret(types,field.typeRef,present(start),body);
     return {decision:null};
   };
   const globals={addEventListener(){},localStorage:{length:0,getItem:()=> 'light'},fixtureApi:api,
@@ -107,5 +110,34 @@ test('INPUT-10 STRING-14 TAGSET-04 renderer → signed fixture → interpreter �
     assert.deepEqual(errors,[]);
     assert.equal(sent.length,1);
     check(sent.shift());
+  }
+
+  start='👩💻';
+  field.typeRef.settings={minLength:2};
+  const join={kind:'insert',at:1,text:'\u200d'};
+  const message='This edit would leave 1 character. This field requires at least 2.';
+  function typeJoiner(input) {
+    input.selectionStart=input.selectionEnd=2;
+    input.onbeforeinput({inputType:'insertText',data:'\u200d'});
+    input.value='👩‍💻';
+    input.oninput();
+  }
+  const editor=initial('string',present(start),undefined,true);
+  const control=advancedControl('string','Body',editor,field,start,()=>{});
+  typeJoiner(control.element.children[0]);
+  assert.deepEqual(control.read(),[join]);
+  assert.throws(()=>interpret(types,field.typeRef,present(start),{inputs:control.read()}),
+    e=>e.message===message && e.code==='type_rejected' && e.status===400);
+  for(const pages of [true,false]){
+    const app=writer({pages,render(){},changed(){},list(){},notice(msg,bad){if(bad)errors.push(msg);}});
+    await app.start();
+    if (!pages) await app.open(app.notes[0],false);
+    typeJoiner(panel.children[0]);
+    await app.save();
+    assert.deepEqual(sent.splice(0),[[join]]);
+    assert.deepEqual(errors.splice(0),[message]);
+    assert.equal(app.active.m.base,start);
+    assert.equal(app.active.m.value,'👩‍💻');
+    assert.ok(app.active.dirty && !app.active.locked && !app.active.m.pending);
   }
 });
