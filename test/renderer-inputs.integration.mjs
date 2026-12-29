@@ -27,13 +27,13 @@ const element = tag => ({tag,children:[],append(...xs){this.children.push(...xs)
 test('INPUT-10 STRING-14 TAGSET-04 renderer → signed fixture → interpreter → replay',async t=>{
   const signer=generateKeyPairSync('ed25519').privateKey;
   const bundles={string:compileStandards(source('text'),signer),'tag-set':compileStandards(source('tags'),signer)};
-  const {pins,types}=await fixture(t,['string','tag-set'],'pims.resolutions.v1',bundles);
-  const reviewed=Object.entries(bundles).map(([editor,b])=>({editor,...pins[editor],
-    standardsDigest:inspectStandards(b).standardsDigest}));
+  const {pins,types}=await fixture(t,['string','markdown','tag-set'],'pims.resolutions.v1',
+    {...bundles,markdown:bundles.string});
+  const reviewed=Object.values(bundles).flatMap(b=>inspectStandards(b).operations);
   const catalog=types.receipt.packages;
   assert.deepEqual(editableReleases(catalog),[]);
   const releases=editableReleases(catalog,[],reviewed);
-  assert.equal(releases.length,2);
+  assert.equal(releases.length,3);
   const binding=pin=>({pin,settings:{},approval:'manual',required:false});
   const field={name:'Body',id:'body',typeRef:binding(pins.string)};
   assert.equal(editorFor(field,releases),'string');
@@ -66,22 +66,22 @@ test('INPUT-10 STRING-14 TAGSET-04 renderer → signed fixture → interpreter �
     interpret(types,field.typeRef,present(start),body);
     return {decision:null};
   };
-  const globals={addEventListener(){},localStorage:{length:0,getItem:()=> 'light'},fixtureApi:api,
+  const globals={fetch:async path=>{
+    assert.equal(path,'/operations.json');
+    return {ok:true,json:async()=>reviewed};
+  },addEventListener(){},localStorage:{length:0,getItem:()=> 'light'},fixtureApi:api,
     document:{documentElement:{dataset:{}},addEventListener(){},createElement:element,getElementById:()=>panel}};
   for (const [k,v] of Object.entries(globals)) {
     const prior=Object.getOwnPropertyDescriptor(globalThis,k);
     Object.defineProperty(globalThis,k,{value:v,configurable:true});
     t.after(()=>prior?Object.defineProperty(globalThis,k,prior):Reflect.deleteProperty(globalThis,k));
   }
-  // Inject only the fixture transport and a locally reviewed exact pin list.
+  // Supply the renderer's operation configuration separately from host discovery.
   const writerUrl=renderer('common/writer.js');
   const hooks=registerHooks({resolve(name,context,next){
     if (context.parentURL===writerUrl) {
       const mocks={
         './client.js':'export const client=()=>({api:globalThis.fixtureApi,identity:true,setup:()=>true})',
-        '../table/editors.js':'import {editableReleases as match} from '+JSON.stringify(renderer('table/editors.js'))+
-          ';export {releaseFor} from '+JSON.stringify(renderer('table/editors.js'))+
-          ';export const editableReleases=c=>match(c,[],'+JSON.stringify(reviewed)+')',
         '/common/editor.js':'throw Error("plain editor")'
       };
       if (mocks[name])return {url:data(mocks[name]),shortCircuit:true};
@@ -100,11 +100,14 @@ test('INPUT-10 STRING-14 TAGSET-04 renderer → signed fixture → interpreter �
   const consoleControl=advancedControl('string','Body',m,field,start,()=>{});
   backspace(consoleControl.element.children[0]);
   check(consoleControl.read());
-  for (const pages of [true,false]) {
+  for (const pin of [pins.string,pins.markdown]) for (const pages of [true,false]) {
+    field.typeRef=binding(pin);
+    if (pin===pins.markdown) field.typeRef.settings={characterLimit:3};
     const app=writer({pages,render(){},changed(){},list(){},notice(msg,bad){if(bad)errors.push(msg);}});
     await app.start();
     if (!pages) await app.open(app.notes[0],false);
     assert.deepEqual(errors,[]);
+    assert.equal(app.management(),undefined);
     backspace(panel.children[0]);
     await app.save();
     assert.deepEqual(errors,[]);
@@ -113,7 +116,7 @@ test('INPUT-10 STRING-14 TAGSET-04 renderer → signed fixture → interpreter �
   }
 
   start='👩💻';
-  field.typeRef.settings={minLength:2};
+  field.typeRef={...binding(pins.string),settings:{minLength:2}};
   const join={kind:'insert',at:1,text:'\u200d'};
   const message='This edit would leave 1 character. This field requires at least 2.';
   function typeJoiner(input) {

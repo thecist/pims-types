@@ -42,7 +42,8 @@
     "before": [],
     "input": {"kind":"TagsChanged","add":[""],"remove":[]},
     "settings": {},
-    "reject": true
+    "reject": true,
+    "message": "Tag names cannot be blank."
   },
   {
     "operation": "pims.text.delete@1",
@@ -55,7 +56,8 @@
     "settings": {
       "minLength": 1
     },
-    "reject": true
+    "reject": true,
+    "message": "This edit would leave 0 characters. This field requires at least 1."
   },
   {
     "operation": "pims.text.replace@1",
@@ -89,7 +91,8 @@
     "settings": {
       "maxLength": 3
     },
-    "reject": true
+    "reject": true,
+    "message": "This edit would leave 4 characters. This field allows at most 3."
   },
   {
     "operation": "pims.text.append@1",
@@ -101,7 +104,8 @@
     "settings": {
       "allowNewlines": false
     },
-    "reject": true
+    "reject": true,
+    "message": "This field does not allow line breaks."
   },
   {
     "operation": "pims.text.prepend@1",
@@ -113,7 +117,8 @@
     "settings": {
       "maxLength": 1
     },
-    "reject": true
+    "reject": true,
+    "message": "This edit would leave 2 characters. This field allows at most 1."
   },
   {
     "operation": "pims.tags.change@1",
@@ -163,7 +168,8 @@
       "remove": []
     },
     "settings": {},
-    "reject": true
+    "reject": true,
+    "message": "Tag names cannot be blank."
   },
   {
     "operation": "pims.tags.change@1",
@@ -180,7 +186,8 @@
         "ok"
       ]
     },
-    "reject": true
+    "reject": true,
+    "message": "Choose a tag from the allowed list for this field."
   },
   {
     "operation": "pims.tags.change@1",
@@ -197,7 +204,8 @@
     "settings": {
       "maxTags": 1
     },
-    "reject": true
+    "reject": true,
+    "message": "This field allows at most 1 tag."
   },
   {
     "operation": "pims.duration.set@1",
@@ -211,7 +219,8 @@
     "settings": {
       "maxMilliseconds": 2
     },
-    "reject": true
+    "reject": true,
+    "message": "This field allows at most 2 milliseconds."
   },
   {
     "operation": "pims.duration.adjust@1",
@@ -225,7 +234,8 @@
     "settings": {
       "maxMilliseconds": 2
     },
-    "reject": true
+    "reject": true,
+    "message": "This field allows at most 2 milliseconds."
   },
   {
     "operation": "pims.tags.change@1",
@@ -238,6 +248,7 @@
       "remove": []
     },
     "settings": {},
-    "reject": true
+    "reject": true,
+    "message": "Remove spaces from the beginning or end of the tag."
   }
 ]

@@ -103,7 +103,7 @@ function examples(key,cases,id) {
       ...(c.settings && Object.keys(c.settings).length?[['Settings',c.settings]]:[]),
       [c.inputs?'Inputs':'Input',c.inputs??c.input],
       ['Matches schema',valid],
-      ...(c.message?[['String says',c.message]]:[]),
+      ...(c.message?[[({tags:'TagSet',duration:'Duration',text:'String'})[c.operation.split('.')[1]]+' says',c.message]]:[]),
       [rejected?'Unchanged':'After',rejected?before:c.expected?.value??c.after]
     ];
     return `<details class="case" ${i===0?'open':''}><summary><span>${escape(title)}</span><b class="${rejected?'reject':'accept'}">${label}</b><code>Before  ${json(before)}</code></summary>
@@ -147,13 +147,20 @@ const html=`<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>PIMS · Input standards</title><style>${read('reference.css')}</style></head>
 <body><div class="layout"><nav aria-label="Contents"><div class="logo">PIMS</div>
-<a class="group" href="#top">Overview</a>${nav}<a class="group" href="#sequences">Sequences</a>
+<a class="group" href="#top">Overview</a><a class="group" href="#shared">Shared operations</a>${nav}<a class="group" href="#sequences">Sequences</a>
 <a class="group" href="#fields">Configured fields</a><a class="group" href="#responsibility">Responsibilities</a><a class="group" href="#offline">Offline use</a></nav>
 <main id="top"><div class="over">REFERENCE &nbsp; / &nbsp; LOCAL DRAFT</div><h1>Input standards</h1>
 <p class="lead">Choose an operation or a complete group. Send named inputs through <code>interpret</code>. Each input sees the draft left by the previous one.</p>
 <pre>{ "standards": ["pims.text.edit@1"] }</pre>
 <p>Need only replacement? Declare <code>pims.text.replace@1</code>. Property order is immaterial. A renderer can present the operation however it likes.</p>
-<aside><strong>Next String and TagSet</strong><p>These are unsigned sources for review. The current signed 3.0.0 releases retain their original behavior. Each example shows interpretation before review or concurrent changes.</p></aside>
+<aside><strong>String, TagSet, Duration and Markdown source</strong><p>These are unsigned sources for review. The current signed 3.0.0 releases retain their original behavior. Each example shows interpretation before review or concurrent changes.</p></aside>
+<section id="shared"><header><h2>One edit, two types</h2>
+<p>A renderer already knows <code>pims.text.replace@1</code>. String and a new Markdown source type both support the same signed definition. The renderer can edit either field without knowing the new type’s name.</p>
+<div class="flow"><code>**tea**</code><strong>replace [2, 5)</strong><span>→</span><code>**coffee**</code></div>
+<pre>${json({kind:'replace',start:2,end:5,text:'coffee'},2)}</pre>
+<p>The first two asterisks take positions 0 and 1. Only the three letters change. The source keeps both pairs of asterisks.</p>
+<p>Match the field pin to the installed release, then look for the independently reviewed operation ID, kind and signed digest. A match enables that operation on an existing value. The host checks permission and records the input and resulting edits. A missing match leaves that action unavailable.</p>
+</header></section>
 ${body}<section id="sequences"><header><h2>Text sequences</h2>
 <p>A failed step leaves the starting value unchanged. The host records no partial batch at this stage.</p>${download('text-sequences','Download sequence tests')}</header>
 ${examples('sequences',sequences)}</section>
@@ -161,6 +168,9 @@ ${examples('sequences',sequences)}</section>
 <p>Types choose defaults and validation. The configured JSON Schema describes the field’s values. A valid input can still produce a value the field rejects.</p>
 <p>String uses the same visible characters for positions and length limits. After each edit it recounts the complete result. An insertion can make text shorter when it joins two characters.</p>
 <div class="flow"><code>👩💻</code><strong>insert U+200D at 1</strong><span>→</span><code>👩‍💻</code></div>
+<h3>Optional visible length</h3>
+<pre>${json({type:'string','x-pims-graphemeLength':{minimum:1,maximum:10,unicode:'17.0.0'}},2)}</pre>
+<p>A renderer that knows this PIMS annotation can show a counter. Another can ignore it and send the same operation. The type still checks the complete result. Both bounds are inclusive.</p>
 <p>The examples below are separate type tests. A full conformance run uses one settings object for every operation. The default here is <code>{}</code>.</p>
 </header>${examples('configured',configured)}</section>
 <section id="responsibility"><header><h2>Who handles a problem?</h2></header>
@@ -169,7 +179,7 @@ ${examples('sequences',sequences)}</section>
 <tr><td>Correct operation interpreted incorrectly</td><td>Data type author</td></tr>
 <tr><td>Ambiguous expected behavior</td><td>Operation spec author</td></tr>
 <tr><td>Incorrectly preserved history or permissions</td><td>PIMS host</td></tr></tbody></table>
-<p>String explains a field rejection. The host carries the message to the renderer, which displays it alongside the draft. Access errors and unexpected runtime failures have separate host messages.</p>
+<p>String, TagSet and Duration explain field rejections. The host carries the message to the renderer, which displays it alongside the draft. Access errors and unexpected runtime failures have separate host messages.</p>
 <p>Compare the intended selection with the submitted input, then replay that input with the same version, starting value and field settings. In <code>aaa</code>, removing the first or last letter gives the same visible result. Keeping the original selection can prevent a future merge from targeting the wrong letter.</p></section>
 <section id="offline"><header><h2>Offline use</h2></header>
 <p>Each signed type can carry a verified copy of its chosen definitions. The host advertises exact operations at <code>GET /v1/types</code>. Recover a bundle through <code>POST /v1/types/standards</code> or <code>pims standards:export</code> with the installed type and pin.</p>
