@@ -61,6 +61,12 @@ The host derives the value schema once for a given configuration. A field descri
 
 An unfamiliar type can display as structured read-only data. If no usable description exists, show read-only JSON. Native editing uses inputs the renderer understands.
 
+### Optional length measurement
+
+The [input standards draft](../../standards/README.md) adds the optional `x-pims-length` annotation to a configured value schema. Give at least one inclusive bound and optionally a plain-text unit and a measurement identifier. Keep the counting rule independent of operation coordinates. The type still validates the complete value. An unknown measurement does not disable a compatible operation.
+
+A package using this annotation on its root value schema may also expose a synchronous `measureLength(value, settings)` method. It returns a nonnegative safe integer. This optional display capability leaves all six API 2 methods unchanged. A host can omit a missing, faulty or malformed measurement without changing the underlying result. A cell response can supply `valueLength` for the current present value. A proposal response can supply `proposedLength` for the proposed value before review. These are derived response fields. They stay outside stored values, edits, decisions and exports.
+
 ## 3. Reconciling ordered histories
 
 The [merge request schema](merge-request.schema.json) gives names to the four positional arguments. The [result schema](merge-result.schema.json) describes their possible outcomes. These are type-level messages. The host can expose a separate protocol to renderers.

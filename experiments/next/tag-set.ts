@@ -26,8 +26,14 @@ function membership(items:TagSet,settings:Settings) {
 
 // Keep the type's validation and shorthand. In a compound input the removal
 // phase can only free capacity. Validate each phase without cancelling pairs.
-const tags:OrderedType<string|TagEdit,TagSet,TagEdit,Settings> = {
+const tags:OrderedType<string|TagEdit,TagSet,TagEdit,Settings> & {measureLength(value:TagSet,settings:Settings):number} = {
   ...previous,
+  describe(settings) {
+    const schema=previous.describe(settings);
+    const maximum=schema.maxItems;
+    return maximum===undefined ? schema : {...schema,'x-pims-length':{maximum,unit:'tags'}};
+  },
+  measureLength:value=>value.length,
   validate(value,settings,explain=false) {
     if (previous.validate(value,settings)) return true;
     if (!explain) return false;

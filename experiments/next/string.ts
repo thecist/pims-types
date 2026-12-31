@@ -23,8 +23,9 @@ function translate(input:Edit,stops:ReturnType<typeof positions>):Edit {
   return {...input,start:stops.point(input.start),end:stops.point(input.end)};
 }
 
-const string:ResolutionType<Edit,string,Edit,Settings> = {
+const string:ResolutionType<Edit,string,Edit,Settings> & {measureLength(value:string,settings:Settings):number} = {
   ...base,
+  measureLength:value=>positions(value).count,
   describe: settings=>({$schema:dialect,...describe(settings)}),
   validate,
   interpret(value,input,settings) {

@@ -148,7 +148,7 @@ const html=`<!doctype html>
 <title>PIMS · Input standards</title><style>${read('reference.css')}</style></head>
 <body><div class="layout"><nav aria-label="Contents"><div class="logo">PIMS</div>
 <a class="group" href="#top">Overview</a><a class="group" href="#shared">Shared operations</a>${nav}<a class="group" href="#sequences">Sequences</a>
-<a class="group" href="#fields">Configured fields</a><a class="group" href="#responsibility">Responsibilities</a><a class="group" href="#offline">Offline use</a></nav>
+<a class="group" href="#length">Length &amp; counters</a><a class="group" href="#fields">Configured fields</a><a class="group" href="#responsibility">Responsibilities</a><a class="group" href="#offline">Offline use</a></nav>
 <main id="top"><div class="over">REFERENCE &nbsp; / &nbsp; LOCAL DRAFT</div><h1>Input standards</h1>
 <p class="lead">Choose an operation or a complete group. Send named inputs through <code>interpret</code>. Each input sees the draft left by the previous one.</p>
 <pre>{ "standards": ["pims.text.edit@1"] }</pre>
@@ -164,13 +164,27 @@ const html=`<!doctype html>
 ${body}<section id="sequences"><header><h2>Text sequences</h2>
 <p>A failed step leaves the starting value unchanged. The host records no partial batch at this stage.</p>${download('text-sequences','Download sequence tests')}</header>
 ${examples('sequences',sequences)}</section>
+<section id="length"><header><div class="over">OPTIONAL VALUE SCHEMA</div><h2>Length &amp; counters</h2>
+<p>Give a minimum, a maximum or both. Bounds include their endpoints. A unit tells readers what the numbers mean. A measurement tells software how to count.</p>
+<pre>${json({'x-pims-length':{maximum:100,unit:'characters',measurement:'unicode-grapheme-17.0.0'}},2)}</pre>
+<dl><dt>Bound only</dt><dd>Maximum 100</dd>
+<dt>With a unit</dt><dd>Maximum 100 characters</dd>
+<dt>Known rule</dt><dd>3 / 100 characters for <code>${json('A👩‍💻B')}</code></dd></dl>
+<p>The type enforces its limit. Unknown measurements leave editing available. Keep the positions defined by the operation.</p>
+<h3>Markdown counts the source</h3>
+<div class="flow"><code>**tea**</code><strong>7 source characters</strong><span>→</span><code>**coffee**</code><strong>10</strong></div>
+<p>A limit of 8 rejects the change. The four asterisks count. A different type could count formatted text and use the same operations.</p>
+<h3>When a reply arrives late</h3>
+<p>The type can supply <code>measureLength(value, settings)</code>. A normal cell read can include <code>valueLength</code> for its saved value. A submission can include <code>proposedLength</code> for the proposed value. Review can change what gets saved.</p>
+<pre>${json({version:2,state:{present:true,value:'**coffee**'},valueLength:10},2)}</pre>
+<p>In this response fragment the count is 10. If you already typed <code>**coffee!**</code>, keep 11 on screen. When the measurement is unfamiliar, keep the limit until the type measures this draft.</p>
+<details><summary>Another unit · tags</summary><pre>${json({'x-pims-length':{maximum:4,unit:'tags'}},2)}</pre>
+<p>Show “Maximum 4 tags” before a count is available. When a read reports two tags for the displayed value, show “2 / 4 tags”.</p></details>
+</header></section>
 <section id="fields"><header><h2>Configured fields</h2>
 <p>Types choose defaults and validation. The configured JSON Schema describes the field’s values. A valid input can still produce a value the field rejects.</p>
 <p>String uses the same visible characters for positions and length limits. After each edit it recounts the complete result. An insertion can make text shorter when it joins two characters.</p>
 <div class="flow"><code>👩💻</code><strong>insert U+200D at 1</strong><span>→</span><code>👩‍💻</code></div>
-<h3>Optional visible length</h3>
-<pre>${json({type:'string','x-pims-graphemeLength':{minimum:1,maximum:10,unicode:'17.0.0'}},2)}</pre>
-<p>A renderer that knows this PIMS annotation can show a counter. Another can ignore it and send the same operation. The type still checks the complete result. Both bounds are inclusive.</p>
 <p>The examples below are separate type tests. A full conformance run uses one settings object for every operation. The default here is <code>{}</code>.</p>
 </header>${examples('configured',configured)}</section>
 <section id="responsibility"><header><h2>Who handles a problem?</h2></header>

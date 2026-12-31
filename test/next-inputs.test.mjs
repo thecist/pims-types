@@ -190,7 +190,7 @@ test('TAGSET-04 INPUT-08 preserve existing type policy and check final configure
 
 test('INPUT-13 optional visible bounds describe the same Unicode 17 values as validate',()=>{
   const schema=next.describe({minLength:1,maxLength:1});
-  assert.deepEqual(schema['x-pims-graphemeLength'],{minimum:1,maximum:1,unicode:'17.0.0'});
+  assert.deepEqual(schema['x-pims-length'],{minimum:1,maximum:1,unit:'characters',measurement:'unicode-grapheme-17.0.0'});
   assert.equal(next.validate('👩‍💻',{minLength:1,maxLength:1}),true);
   assert.equal(next.validate('👩‍💻!',{minLength:1,maxLength:1}),false);
   assert.equal(old.describe({})['x-pims-graphemeLength'],undefined);
@@ -233,7 +233,7 @@ test('RENDER-14 Markdown has its own settings and shares the public text coordin
   assert.equal(md.validate('👩‍💻!',{characterLimit:1}),false);
   assert.equal(md.validate('A',{maxLength:1}),false);
   assert.equal(md.apply('# A👩‍💻B',md.interpret('# A👩‍💻B',remove(3,4),{})),'# AB');
-  assert.deepEqual(md.describe({characterLimit:4})['x-pims-graphemeLength'],{minimum:0,maximum:4,unicode:'17.0.0'});
+  assert.deepEqual(md.describe({characterLimit:4})['x-pims-length'],{minimum:0,maximum:4,unit:'source characters',measurement:'unicode-grapheme-17.0.0'});
 });
 
 test('INPUT-12 unexpected errors never become helpful domain rejections',async()=>{
@@ -242,4 +242,17 @@ test('INPUT-12 unexpected errors never become helpful domain rejections',async()
   const broken={get kind(){throw fault;},milliseconds:1};
   assert.throws(()=>tags.interpret([],broken,{}),error=>error===fault);
   assert.throws(()=>duration.interpret({milliseconds:0},broken,{}),error=>error===fault);
+});
+
+test('INPUT-13 type counts are independent of renderer knowledge and edit positions',async()=>{
+  const md=(await import('../dist/next/markdown/index.js')).default;
+  assert.equal(next.measureLength('👩‍💻',{}),1);
+  assert.equal(next.measureLength('',{}),0);
+  assert.equal(md.measureLength('**👩‍💻**',{}),5);
+  assert.equal(md.measureLength('**coffee**',{}),10);
+  assert.deepEqual(tags.describe({maxTags:2})['x-pims-length'],{maximum:2,unit:'tags'});
+  assert.equal(tags.describe({})['x-pims-length'],undefined);
+  assert.equal(tags.measureLength(['a','b'],{}),2);
+  assert.equal(tags.measureLength([],{}),0);
+  assert.equal(old.measureLength,undefined);
 });
