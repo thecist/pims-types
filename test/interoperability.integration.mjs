@@ -47,7 +47,7 @@ test('RENDER-14 INPUT-12 INPUT-13 unchanged Console edits an unfamiliar type thr
   };
   const fingerprint=async()=>{
     const hash=createHash('sha256');
-    for (const file of ['app.js','cells.js','editors.js','operations.js','editors.json','operations.json']) {
+    for (const file of ['app.js','cells.js','editors.js','operations.js','common/length.js','common/graphemes.js','editors.json','operations.json']) {
       hash.update(await asset(file));
     }
     return hash.digest('hex');
@@ -87,7 +87,7 @@ test('RENDER-14 INPUT-12 INPUT-13 unchanged Console edits an unfamiliar type thr
   const cell=name=>root+'/rows/'+row.id+'/cells/'+fields[name].id;
   const current=name=>get(cell(name));
   const md=fields.markdown;
-  assert.deepEqual(md.valueSchema['x-pims-graphemeLength'],{minimum:0,maximum:10,unicode:'17.0.0'});
+  assert.deepEqual(md.valueSchema['x-pims-length'],{minimum:0,maximum:10,unit:'source characters',measurement:'unicode-grapheme-17.0.0'});
   for (const f of [fields.string,md]) assert.ok(supportsOperation(f,packages,replace));
   const wrong={...replace,digest:'sha256:'+'0'.repeat(64)};
   assert.equal(supportsOperation(md,packages,wrong),false);
@@ -124,7 +124,7 @@ test('RENDER-14 INPUT-12 INPUT-13 unchanged Console edits an unfamiliar type thr
   }
   async function open(name,kind,values,skipHint=false) {
     const f=structuredClone(fields[name]);
-    if (skipHint) delete f.valueSchema['x-pims-graphemeLength'];
+    if (skipHint) delete f.valueSchema['x-pims-length'];
     await panel.show(table,row.id,f);
     const select=find(el=>el.tag==='select');
     assert.ok(select.children.some(option=>option.value===kind));
@@ -132,13 +132,32 @@ test('RENDER-14 INPUT-12 INPUT-13 unchanged Console edits an unfamiliar type thr
     select.onchange();
     fill(values);
   }
+  const counters=()=>descendants(dialog).filter(el=>el.className==='length-hint' && !el.hidden).map(el=>el.textContent);
+  const visible=await request(app,'GET',cell('markdown'),reader);
+  assert.equal(visible.valueLength,7);
+  assert.equal((await current('tag-set')).valueLength,0);
+  assert.equal((await current('duration')).valueLength,undefined);
+  await panel.show({...table,access:'read'},row.id,md);
+  assert.deepEqual(counters(),['7 / 10 source characters']);
+  const unfamiliar=structuredClone(md);
+  unfamiliar.valueSchema['x-pims-length'].measurement='unknown-by-this-renderer';
+  await panel.show(table,row.id,unfamiliar);
+  assert.deepEqual(counters(),['7 / 10 source characters']);
   const replaceTea={kind:'replace',start:2,end:5,text:'coffee'};
   for (const name of ['string','markdown']) {
     await open(name,'replace',{start:'2',end:'5',text:'coffee'},name==='markdown');
-    assert.equal(!!find(el=>el.textContent.includes('7 visible characters')),name==='string');
+    assert.deepEqual(counters(),name==='string'?['7 / 10 characters','After edit · 10 / 10 characters']:[]);
+    if (name==='string') {
+      fill({text:'coffee!'});
+      assert.equal(counters()[1],'After edit · 11 / 10 characters · 1 over');
+      fill({text:'coffee'});
+    }
     await submit();
     assert.equal(last.status,200,JSON.stringify(last.body));
+    assert.equal(last.body.proposedLength,10);
+    assert.equal(last.body.submission.proposed.value,'**coffee**');
     const saved=await current(name);
+    assert.equal(saved.valueLength,10);
     assert.equal(saved.version,2);
     assert.equal(saved.state.value,'**coffee**');
     assert.deepEqual(saved.proposals[0].submission.request.inputs,[replaceTea]);
@@ -148,11 +167,15 @@ test('RENDER-14 INPUT-12 INPUT-13 unchanged Console edits an unfamiliar type thr
   }
   await open('markdown','replace',{start:'2',end:'8',text:'👩‍💻'});
   await submit();
+  assert.equal(last.body.proposedLength,5);
+  assert.equal((await current('markdown')).valueLength,5);
   assert.equal((await current('markdown')).state.value,'**👩‍💻**');
   await open('markdown','delete',{start:'2',end:'3'});
   await submit();
   const removed=await current('markdown');
   assert.equal(removed.state.value,'****');
+  assert.equal(removed.valueLength,4);
+  console.log('Type counts on Markdown',visible.valueLength,'→ 10 → 5 →',removed.valueLength);
   assert.deepEqual(removed.proposals.find(p=>p.submission.request.baseVersion===3).submission.edits,
     [{kind:'delete',start:2,end:5}]);
   const stable=await snapshot();
@@ -200,8 +223,23 @@ test('RENDER-14 INPUT-12 INPUT-13 unchanged Console edits an unfamiliar type thr
     fill({[prop]:valid});
     await submit();
     assert.equal(last.status,200);
+    assert.equal(last.body.proposedLength,name==='duration'?undefined:1);
     assert.deepEqual((await current(name)).state.value,name==='duration'?{milliseconds:60000}:['work']);
   }
+  // A pending proposal measures its own result. It cannot change the
+  // authoritative count of the cell, even on an idempotent retry.
+  const pendingField=await request(app,'POST',root+'/fields',owner,{name:'Under review',
+    binding:{pin:pins.string,settings:{maxLength:10},approval:'manual',required:false}},201);
+  const pendingPath=root+'/rows/'+row.id+'/cells/'+pendingField.id;
+  assert.equal((await get(pendingPath)).valueLength,undefined);
+  const initialize={proposalId:randomUUID(),revision:1,baseVersion:0,initialize:''};
+  const post=()=>request(app,'POST',pendingPath+'/proposals',owner,initialize);
+  const pending=await post();
+  assert.equal(pending.proposedLength,0);
+  assert.equal(pending.decision,null);
+  assert.equal((await post()).proposedLength,0);
+  assert.equal((await get(pendingPath)).valueLength,undefined);
+  assert.ok(!JSON.stringify(await snapshot()).includes('"proposedLength"'));
   const finalHash=await fingerprint();
   assert.equal(finalHash,initialHash);
   console.log('Renderer and configuration after edits',finalHash);

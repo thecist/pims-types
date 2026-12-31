@@ -18,7 +18,17 @@ Each operation provides a self-contained JSON Schema 2020-12 input, behavior and
 
 String counts Unicode 17.0 extended grapheme clusters from zero before every input. In `A👩‍💻B`, the woman, zero-width joiner and laptop form one cluster. Deleting `[1,2)` or pressing Backspace immediately after that cluster leaves `AB`. The type converts once to its internal code point edits and protects boundaries during reconciliation. Its public settings have no unit switch. The same clusters count toward `minLength` and `maxLength`. String counts the result after each input, including characters joined across the edit. Appending 👩‍💻 to an empty field with a maximum of one works. Inserting U+200D at gap 1 of 👩💻 leaves only one character. A minimum of two rejects that change and keeps 👩💻.
 
-The configured value schema describes the effective limits in `description` and the optional PIMS annotation `"x-pims-graphemeLength":{"minimum":0,"maximum":65536,"unicode":"17.0.0"}` (shown with defaults) and enforces text and line-break rules. Draft 2020-12 length keywords count code points, so String omits those keywords and enforces the exact bounds in `validate` and `interpret`. The staged range engine checks the same domain for each proposed merge result. Use the staged `dist/next/string` entry point for the complete package.
+The root value schema can include a reusable `x-pims-length` annotation. Supply `minimum`, `maximum` or both as inclusive nonnegative safe integers. The optional `unit` is a plain label. The optional `measurement` identifies a counting rule. Unknown rules leave the bounds useful. String and Markdown source declare `unicode-grapheme-17.0.0` and count the whole result, including joins. Markdown counts the asterisks in `**tea**` for a total of seven. TagSet keeps its native array schema and also exposes a configured limit in tags. Ordinary JSON Schema string length keywords count code points. String enforces its visible limits in the type and its range engine.
+
+```json
+{"x-pims-length":{"maximum":100,"unit":"source characters","measurement":"unicode-grapheme-17.0.0"}}
+```
+
+```json
+{"x-pims-length":{"maximum":4,"unit":"tags"}}
+```
+
+Types can implement synchronous `measureLength(value, settings)` for their own values. Return a nonnegative safe integer. The host includes `valueLength` for a present value on cell reads and `proposedLength` for the submitted result on a proposal response when available. Neither count is stored. The six required API 2 methods stay unchanged. Counting never changes an operation’s positions. A late count for a previously submitted value belongs to that value alone.
 
 All four candidates opt into `pims.rejection.v1` and supply plain-text explanations. A blank structured tag produces “Tag names cannot be blank.” A field capped at 60000 ms rejects 60001 ms with “This field allows at most 60000 milliseconds.” The host conveys a deliberate rejection as `type_rejected`, keeping runtime failures separate. For example, the failed join above reports “This edit would leave 1 character. This field requires at least 2.”
 

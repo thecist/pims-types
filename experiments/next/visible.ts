@@ -74,14 +74,14 @@ export function positions(value:string) {
   }};
 }
 
-export function describe(settings:Settings) {
+export function describe(settings:Settings,unit='characters') {
   const {type,not,minLength,maxLength} = constraints(settings);
   // JSON Schema minLength and maxLength measure code points. A bound there
   // would veto valid joined text before the host ever calls validate.
   return {type,not,
-    'x-pims-graphemeLength':{minimum:minLength,maximum:maxLength,unicode:'17.0.0'},
+    'x-pims-length':{minimum:minLength,maximum:maxLength,unit,measurement:'unicode-grapheme-17.0.0'},
     description:
-    'Use '+minLength+' to '+maxLength+' visible characters (Unicode 17.0 extended grapheme clusters).'};
+    'Use '+minLength+' to '+maxLength+' '+unit+' (Unicode 17.0 extended grapheme clusters).'};
 }
 
 export function reject(message:string):never {

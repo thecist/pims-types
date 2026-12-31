@@ -23,6 +23,7 @@ test('INPUT-08/10 portable reference includes named examples, diagnostics and ex
   for(const phrase of ['Invalid shape','Range or field rule','Delete one joined emoji','A👩‍💻B',
     'An insertion makes the text shorter','String says','This edit would leave 1 character. This field requires at least 2.',
     'TagSet says','Tag names cannot be blank.','Duration says','This field allows at most 2 milliseconds.',
-    'x-pims-graphemeLength','**tea**','**coffee**','one settings object','One emoji fits','Three become one','Renderer author','Data type author','Operation spec author','PIMS host']) assert.ok(html.includes(phrase));
+    'x-pims-length','Maximum 100 characters','unicode-grapheme-17.0.0','valueLength','proposedLength',
+    'When a reply arrives late','Maximum 4 tags','**tea**','**coffee**','one settings object','One emoji fits','Three become one','Renderer author','Data type author','Operation spec author','PIMS host']) assert.ok(html.includes(phrase));
   for(const [,example] of html.matchAll(/<pre>([^<]+)<\/pre>/g)) JSON.parse(example);
 });

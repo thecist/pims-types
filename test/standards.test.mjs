@@ -5,7 +5,7 @@ import Ajv from 'ajv/dist/2020.js';
 
 const read = path => JSON.parse(readFileSync(path,'utf8'));
 const profiles = { string:'text', markdown:'text', duration:'duration', 'tag-set':'tags' };
-const validator = new Ajv({strict:true}).addKeyword('x-pims-graphemeLength');
+const validator = new Ajv({strict:true}).addKeyword('x-pims-length');
 // Each type keeps this configuration for every claim and sequence.
 const suiteSettings = {string:Object.freeze({}),markdown:Object.freeze({}),duration:Object.freeze({}),'tag-set':Object.freeze({})};
 

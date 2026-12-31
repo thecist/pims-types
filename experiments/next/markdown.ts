@@ -1,5 +1,5 @@
 import string from './string.js';
-import {validate} from './visible.js';
+import {describe,validate} from './visible.js';
 import {dialect} from '../../contracts/v2/contract.js';
 import type {Edit} from '../../types/string.js';
 import type {ResolutionType} from '../../contracts/v2/resolutions/contract.js';
@@ -18,10 +18,11 @@ function options(settings:Settings) {
   return {maxLength:settings.characterLimit??65536};
 }
 
-const markdown:ResolutionType<Edit,string,Edit,Settings>={
+const markdown:ResolutionType<Edit,string,Edit,Settings> & {measureLength(value:string,settings:Settings):number}={
   settingsSchema:{$schema:dialect,type:'object',additionalProperties:false,
     properties:{characterLimit:{type:'integer',minimum:0,maximum:65536,default:65536}}},
-  describe: settings=>({...string.describe(options(settings)),title:'Markdown source'}),
+  describe: settings=>({$schema:dialect,...describe(options(settings),'source characters'),title:'Markdown source'}),
+  measureLength:(value,settings)=>string.measureLength(value,options(settings)),
   validate(value,settings,explain=false) {
     if (!valid(settings)) return false;
     return validate(value,options(settings),explain);
