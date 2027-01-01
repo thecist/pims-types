@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import next from '../dist/next/string/index.js';
+import markdown from '../dist/next/markdown/index.js';
 import tags from '../dist/next/tag-set/index.js';
 import old from '../dist/packages/string/index.js';
 import oldTags from '../dist/packages/tag-set/index.js';
@@ -10,6 +11,21 @@ import {vectors} from '../dist/test/grapheme-vectors.js';
 const remove = (start,end) => ({kind:'delete',start,end});
 const edit = (value,input,settings={}) => next.apply(value,next.interpret(value,input,settings));
 const change = (add,remove) => ({kind:'TagsChanged',add,remove});
+
+test('STRING-15 REVIEW-09 a valid combined change survives an invalid standalone edge',()=>{
+  for(const type of [next,markdown]) for(const kind of ['append','prepend'])
+  for(const autoResolveConflicts of type===markdown?[false]:[false,true]){
+    const settings=type===markdown?{characterLimit:3}:{maxLength:3,autoResolveConflicts};
+    const first={kind:'replace',start:1,end:3,text:'e\u0301'};
+    const last={kind,text:'z'};
+    const plan=type.merge('abc',[{kind:'replace',start:1,end:2,text:'A'}],[first,last],settings);
+    assert.equal(plan.selectedId,autoResolveConflicts?'apply':null);
+    const chosen=plan.resolutions.find(r=>r.id==='apply');
+    assert.equal(chosen.effectiveEdits.reduce((s,op)=>type.apply(s,op),'aAc'),
+      kind==='append'?'ae\u0301z':'zae\u0301');
+    assert.equal(plan.resolutions.some(r=>r.id==='boundary'),false);
+  }
+});
 
 test('STRING-14 the public range deletes one visible character and preserves old replay',()=>{
   const before = 'A👩‍💻B', input = remove(1,2);
@@ -84,6 +100,8 @@ test('STRING-15 length limits count complete clusters, including across the edit
   }
   assert.equal(edit('e',{kind:'append',text:'\u0301'},one),'e\u0301');
   assert.equal(next.validate('e\u0301'.repeat(65536),{}),true);
+  const varied=Array.from({length:65536},(_,i)=>String.fromCharCode(97+i%26)+'\u0301').join('');
+  assert.equal(edit(varied,remove(65535,65536)),varied.slice(0,-2));
   assert.equal(next.validate('a'.repeat(65537),{}),false);
   const schema=next.describe(one);
   assert.match(schema.description,/1.*1.*grapheme/i);
