@@ -86,7 +86,7 @@ test('INPUT-10 STRING-14 TAGSET-04 renderer → signed fixture → interpreter �
   const hooks=registerHooks({resolve(name,context,next){
     if (context.parentURL===writerUrl) {
       const mocks={
-        './client.js':'export const client=fn=>(globalThis.onExpiry(fn),{api:globalThis.fixtureApi,identity:true,setup:()=>true})',
+        './client.js':'export const client=fn=>(globalThis.onExpiry(fn),{api:globalThis.fixtureApi,identity:true,setup:()=>globalThis.fixtureApi("/v1/tables")})',
         '/common/editor.js':'throw Error("plain editor")'
       };
       if (mocks[name])return {url:data(mocks[name]),shortCircuit:true};
