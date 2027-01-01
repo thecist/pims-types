@@ -52,7 +52,9 @@ export function positions(value:string) {
     let edges=cache.get(chunk);
     if (!edges) {
       edges=offsets(chunk,protectedRanges);
-      if (cache.size<16) cache.set(chunk,edges);
+      // A repeated alphabet with combining marks can cycle through more
+      // than 16 window alignments. Keep the cache local and bounded.
+      if (cache.size<32) cache.set(chunk,edges);
     }
     const n=edges.length-(to===value.length?1:2);
     if (!n) { width*=2; continue; }

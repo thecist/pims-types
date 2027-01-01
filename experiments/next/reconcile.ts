@@ -7,7 +7,7 @@ import type {NonEmpty} from '../../contracts/v2/contract.js';
 import type {Resolution, ResolutionType} from '../../contracts/v2/resolutions/contract.js';
 import {alternatives, apply, complete, partial} from '../resolutions/offers.js';
 import {intact} from '../resolutions/graphemes.js';
-import {independent} from './visible.js';
+import {independent,problem} from './visible.js';
 
 type Loss='removed'|'replaced';
 type Group={loss?:Loss; headStart?:number; priorGrowth?:number; crossing?:boolean};
@@ -305,7 +305,10 @@ export const merge:ResolutionType<Edit,string,Edit,Limits>['merge'] =
     // original fixed-width replacement. Never widen a range to make it fit.
     const [first,last]=edits;
     if (edits.length===2 && first.kind==='replace' && lengthOf(first.text)===first.end-first.start &&
-        (last?.kind==='append' || last?.kind==='prepend')) {
+        (last?.kind==='append' || last?.kind==='prepend') &&
+        // A replacement with equal code-point width can still free a visible
+        // character. Only evaluate the edge alone if it fits the original.
+        !problem(stable.apply(base,last),cfg)) {
       const edge=stable.merge(base,log,[last],{...cfg,autoResolveConflicts:false});
       if (edge.kind==='Apply' && edge.effectiveEdits.length && safe(edge.effectiveEdits)) {
         options.push(partial('boundary','Keep the current range and apply the independent text',
